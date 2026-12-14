@@ -306,7 +306,8 @@ function vDashboard(){
  const rOpen=DB.repairs.filter(r=>r.status==='received'||r.status==='in_progress').length,rReady=DB.repairs.filter(r=>r.status==='ready').length;
  const al=[];
  if(S.shopName==='محل الهواتف'&&!S.phone)al.push(`<div class="alert i">👋 أهلاً بك. ابدأ بإدخال اسم المحل ورقم الهاتف ليظهرا في الفواتير. <button class="btn sm" onclick="go('settings')">الإعدادات</button></div>`);
- al.push(...backupAlerts());
+ if(S.demo)al.push(`<div class="alert w">🧪 هذه بيانات تجريبية للتعرّف على النظام، ولا تُرفع للسحابة. امسحها قبل بدء العمل الفعلي. <button class="btn sm sec" onclick="ask('مسح البيانات التجريبية والبدء من جديد؟',async()=>{await takeSnap('قبل مسح البيانات التجريبية');clearAll()})">مسح والبدء</button></div>`);
+ else al.push(...backupAlerts());
  const low=DB.accessories.filter(a=>num(a.qty)<=num(a.minQty));
  if(low.length)al.push(`<div class="alert w">📦 ${low.length} صنف وصل الحد الأدنى: ${low.slice(0,4).map(a=>esc(a.name)+' ('+a.qty+')').join('، ')}${low.length>4?'...':''} <button class="btn sm sec" onclick="F.acc={q:'',k:'low'};go('acc')">عرض</button></div>`);
  const stale=stock.filter(d=>daysSince(d.addedAt)>=num(S.staleDays||45));
@@ -943,7 +944,7 @@ function vSettings(){const S=DB.settings;
   <div><label class="f">رمز الدخول (اتركه فارغاً لإلغائه)</label><input class="inp" id="s_pin" type="password" inputmode="numeric" value="${esc(S.pin)}"></div>
   <div class="full"><label class="f">ملاحظة أسفل الفاتورة</label><input class="inp" id="s_note" value="${esc(S.receiptNote)}"></div></div>
   <button class="btn block" style="margin-top:12px" onclick="saveSettings()">حفظ الإعدادات</button></div>
- <div class="card"><h3>أدوات</h3><div class="btns"><button class="btn sec" onclick="ask('إضافة بيانات تجريبية لتجربة النظام؟ (يمكن مسحها لاحقاً)',loadDemo)">🧪 تحميل بيانات تجريبية</button><button class="btn err" onclick="ask('مسح كل البيانات نهائياً؟ ستُحفظ لقطة قبل المسح يمكنك الرجوع إليها.',()=>ask('تأكيد أخير: سيُحذف كل شيء.',async()=>{await takeSnap('قبل مسح كل البيانات');const s=DB.settings;DB=DEF();DB.settings=s;save();render();toast('تم المسح')}))">🗑️ مسح كل البيانات</button></div></div>`}
+ <div class="card"><h3>أدوات</h3><div class="btns"><button class="btn sec" onclick="ask('تحميل بيانات تجريبية لشهر ونصف من عمل المحل؟ ستحل محل أي بيانات موجودة (تُحفظ لقطة قبلها)، ويمكن مسحها لاحقاً.',async()=>{await takeSnap('قبل تحميل البيانات التجريبية');loadDemo()})">🧪 تحميل بيانات تجريبية</button><button class="btn err" onclick="ask('مسح كل البيانات نهائياً؟ ستُحفظ لقطة قبل المسح يمكنك الرجوع إليها.',()=>ask('تأكيد أخير: سيُحذف كل شيء.',async()=>{await takeSnap('قبل مسح كل البيانات');clearAll()}))">🗑️ مسح كل البيانات</button></div></div>`}
 function saveSettings(){const S=DB.settings;Object.assign(S,{shopName:val('s_name')||'محل الهواتف',owner:val('s_owner'),phone:val('s_phone'),address:val('s_addr'),warrantyNew:num(val('s_wn')),warrantyUsed:num(val('s_wu')),warrantyRepair:num(val('s_wr')),staleDays:num(val('s_stale'))||45,printSize:val('s_print'),pin:val('s_pin'),receiptNote:val('s_note')});save();render();toast('تم الحفظ','ok')}
 
 /* ============ حماية البيانات: أدوات التشفير والضغط ============ */
@@ -1095,7 +1096,7 @@ async function sbList(prefix){const r=await sbFetch(`/storage/v1/object/list/${D
 async function sbDownload(path){const r=await sbFetch(`/storage/v1/object/authenticated/${DB.settings.sbBucket}/${path}`,{headers:sbH()});return r.text()}
 const cloudReady=()=>{const S=DB.settings;return S.cloudOn&&S.sbUrl&&S.sbKey&&S.bkPass}
 async function cloudSync(force){
- const S=DB.settings;if(!cloudReady()||S.cloudRole!=='primary'||cloudBusy)return false;
+ const S=DB.settings;if(!cloudReady()||S.cloudRole!=='primary'||cloudBusy||S.demo)return false;
  if(!navigator.onLine&&!force)return false;
  const dirty=!S.lastCloud||(S.lastChange&&S.lastChange>S.lastCloud);
  if(!force&&!dirty)return false;
@@ -1224,32 +1225,98 @@ function renderInstall(){const b=$('#installBox');if(!b)return;
 
 /* ============ بيانات تجريبية ============ */
 function loadDemo(){
- const ago=n=>addDays(new Date(),-n).toISOString();
- const mk=(o,days)=>{const d=createDevice(o);d.addedAt=ago(days);return d};
- addCash('in',3000000,'كاش','manual',uid(),'رصيد افتتاحي',ago(60));
- const dev=[
-  mk({brand:'Samsung',model:'Galaxy A15',storage:'128GB',ram:'6GB',color:'أسود',imei:'354829112345674',condition:'new',cost:290000,price:330000,supplier:'مورد الخرطوم'},12),
-  mk({brand:'Samsung',model:'Galaxy A15',storage:'128GB',ram:'6GB',color:'أزرق',imei:'354829112345682',condition:'new',cost:290000,price:330000,supplier:'مورد الخرطوم'},12),
-  mk({brand:'Tecno',model:'Spark 20',storage:'256GB',ram:'8GB',color:'ذهبي',imei:'356938035643809',condition:'new',cost:210000,price:245000,supplier:'مورد بورتسودان'},5),
-  mk({brand:'iPhone',model:'11',storage:'128GB',color:'أبيض',imei:'352099001761481',condition:'used',grade:'جيد جداً',battery:'84',cost:420000,price:490000,source:'customer',supplier:'أحمد عثمان'},50),
-  mk({brand:'Infinix',model:'Hot 40i',storage:'128GB',ram:'8GB',color:'أخضر',imei:'353918052378122',condition:'new',cost:180000,price:0,supplier:'مورد الخرطوم'},2),
- ];
- const p={id:uid(),no:nextNo('purchase','PU-'),date:ago(50),type:'customer',sellerName:'أحمد عثمان',sellerPhone:'0912345678',idType:'بطاقة قومية',idNo:'1234-5678',deviceIds:[dev[3].id],desc:devName(dev[3]),imei:dev[3].imei,amount:420000,method:'كاش'};
- dev[3].purchaseId=p.id;DB.purchases.push(p);upsertCustomer({name:'أحمد عثمان',phone:'0912345678',idNo:'1234-5678'});
- [['شاحن سامسونج 25W','acc','شواحن',12,8000,15000,3],['سماعة بلوتوث','acc','سماعات',2,12000,22000,3],['اسكرينة حماية زجاج','acc','اسكرينات حماية',40,1000,3000,10],['شاشة Samsung A12','part','شاشات',3,45000,0,2],['منفذ شحن Type-C','part','منافذ شحن',8,3000,0,3]]
-  .forEach(([name,kind,category,qty,cost,price,minQty])=>DB.accessories.push({id:uid(),name,kind,category,qty,cost,price,minQty,compat:kind==='part'&&name.includes('A12')?'Samsung A12':'',createdAt:ago(20)}));
- // a sale
- const s1=mk({brand:'Redmi',model:'13C',storage:'128GB',color:'أسود',imei:'861234056789014',condition:'new',cost:200000,price:235000,supplier:'مورد الخرطوم'},20);
- const c=upsertCustomer({name:'محمد الطيب',phone:'0123456789'}),sid=uid(),acc=DB.accessories[0];
- s1.status='sold';s1.saleId=sid;s1.soldAt=ago(1);s1.soldPrice=230000;acc.qty--;
- DB.sales.push({id:sid,no:nextNo('sale','INV-'),date:ago(1),customerId:c.id,customerName:c.name,customerPhone:c.phone,items:[{type:'device',refId:s1.id,name:devName(s1),imei:s1.imei,condition:'new',qty:1,cost:200000,price:230000,warranty:30},{type:'acc',refId:acc.id,name:acc.name,qty:1,cost:8000,price:15000}],subtotal:245000,discount:0,total:245000,tradeIn:null,net:245000,method:'بنكك',note:''});
- addCash('in',245000,'بنكك','sale',sid,'فاتورة تجريبية',ago(1));
- const r={id:uid(),no:nextNo('repair','RP-'),date:ago(1),status:'in_progress',customerName:'سارة إبراهيم',phone:'0998877665',device:'Samsung A12',imei:'',problem:'شاشة مكسورة',passcode:'',dueDate:dayKey(addDays(new Date(),1)),withItems:['كفر'],condNote:'',estimate:65000,deposit:20000,depositMethod:'كاش',parts:[],finalPrice:0};
- r.customerId=upsertCustomer({name:r.customerName,phone:r.phone}).id;DB.repairs.push(r);addCash('in',20000,'كاش','repair',r.id,'عربون صيانة '+r.no,ago(1));
- const e={id:uid(),date:ago(3),category:'وقود المولد',amount:35000,method:'كاش',note:'جالون جازولين'};DB.expenses.push(e);addCash('out',35000,'كاش','expense',e.id,'وقود المولد',ago(3));
- DB.blacklist.push({imei:'359876543210983',reason:'مسروق - بلاغ من صاحبه',date:ago(10)});
- save();go('dashboard');toast('تم تحميل بيانات تجريبية','ok');
+ const keep={...DB.settings};
+ DB=DEF();Object.assign(DB.settings,keep,{demo:true,shopName:'النور للهواتف (تجريبي)',phone:'0912000000',address:'الخرطوم بحري - السوق المركزي'});
+ let seed=20261214;const R=()=>{seed=(seed*16807)%2147483647;return (seed-1)/2147483646};
+ const pick=a=>a[Math.floor(R()*a.length)],ri=(a,b)=>a+Math.floor(R()*(b-a+1)),rnd=n=>Math.round(n/1000)*1000;
+ const NOW=new Date();
+ const at=(daysAgo,h)=>{const d=addDays(new Date(),-daysAgo);d.setHours(h??ri(9,21),ri(0,59),ri(0,59),0);if(d>NOW)return new Date(NOW-ri(10,300)*60000).toISOString();return d.toISOString()};
+ const imei=()=>{const s='35'+Array.from({length:12},()=>ri(0,9)).join('');let t=0;for(let i=0;i<14;i++){let d=+s[i];if(i%2===1){d*=2;if(d>9)d-=9}t+=d}return s+((10-t%10)%10)};
+ const MODELS=[['Samsung','Galaxy A05s','64GB',145000,170000],['Samsung','Galaxy A15','128GB',290000,330000],['Samsung','Galaxy A25','256GB',420000,475000],['Samsung','Galaxy S23','256GB',1150000,1290000],['iPhone','13','128GB',980000,1100000],['iPhone','15','128GB',1500000,1680000],['Redmi','13C','128GB',200000,235000],['Redmi','Note 13','256GB',330000,375000],['Tecno','Spark 20','256GB',210000,245000],['Tecno','Camon 30','256GB',360000,410000],['Infinix','Hot 40i','128GB',180000,210000],['Infinix','Note 40','256GB',340000,385000],['itel','A70','64GB',95000,115000],['Oppo','A38','128GB',240000,275000]];
+ const USED=[['iPhone','11','128GB',420000,490000],['iPhone','12 Pro','256GB',750000,860000],['iPhone','XR','64GB',300000,355000],['Samsung','Galaxy S21','128GB',480000,560000],['Samsung','Galaxy A52','128GB',260000,310000],['Redmi','Note 11','128GB',170000,205000],['Huawei','Y9 Prime','128GB',130000,160000]];
+ const COLORS=['أسود','أزرق','أبيض','أخضر','ذهبي','رمادي','بنفسجي'],SUPS=['مورد الخرطوم','مورد بورتسودان','وكيل دبي'];
+ const NAMES=['محمد الطيب','أحمد عثمان','عمر الفاتح','خالد إبراهيم','مصطفى حسن','يوسف عبدالله','سارة إبراهيم','مريم آدم','عبدالرحمن صالح','الطيب بابكر','هشام الأمين','نزار محجوب','إيمان علي','فاطمة الزين','مجدي عوض','عادل النور','حسام الدين يس','بكري محمد','أسامة جعفر','منى السر','وليد ميرغني','طارق الهادي','صلاح عبدالقادر','ياسر حمد','إسراء كمال','علاء الدين موسى'];
+ const phone=()=>'09'+ri(0,9)+Array.from({length:7},()=>ri(0,9)).join('');
+ const custs=NAMES.map(n=>{const c=upsertCustomer({name:n,phone:phone()});c.createdAt=at(ri(30,60));return c});
+ addCash('in',25000000,'كاش','manual',uid(),'رصيد افتتاحي (رأس المال)',at(50,8));
+ addCash('in',3000000,'بنكك','manual',uid(),'رصيد افتتاحي بنكك',at(50,8));
+ // دفعات من الموردين
+ const supBatch=(day,list)=>list.forEach(([mi,n])=>{const m=MODELS[mi],pid=uid(),ids=[],sup=pick(SUPS),date=at(day,10);
+  for(let k=0;k<n;k++){const d=createDevice({brand:m[0],model:m[1],storage:m[2],color:pick(COLORS),imei:imei(),condition:'new',cost:m[3],price:m[4],source:'supplier',supplier:sup,purchaseId:pid});d.addedAt=date;ids.push(d.id)}
+  const amt=m[3]*n,meth=R()<.6?'كاش':'بنكك',desc=`${n} × ${m[0]} ${m[1]}`;
+  DB.purchases.push({id:pid,no:nextNo('purchase','PU-'),date,type:'supplier',sellerName:sup,deviceIds:ids,desc,amount:amt,method:meth});addCash('out',amt,meth,'purchase',pid,'شراء '+desc,date)});
+ supBatch(48,[[0,4],[1,5],[2,3],[3,1],[4,2],[5,1],[6,5],[8,4],[10,4],[12,3],[13,2]]);
+ supBatch(30,[[1,4],[7,3],[9,2],[11,3],[0,3]]);
+ supBatch(14,[[1,3],[6,4],[8,3],[10,3],[4,1],[13,2]]);
+ supBatch(3,[[2,2],[7,2],[12,2],[0,3],[11,2]]);
+ // الإكسسوارات وقطع الغيار
+ [['شاحن سامسونج 25W أصلي','acc','شواحن',30,8000,15000,5],['شاحن آيفون 20W','acc','شواحن',30,12000,22000,4],['كيبل Type-C','acc','كيابل',60,1500,4000,15],['كيبل آيفون Lightning','acc','كيابل',50,2000,5000,10],['سماعة بلوتوث','acc','سماعات',16,12000,22000,4],['سماعة سلك','acc','سماعات',35,1500,4000,10],['كفر سيليكون','acc','كفرات',80,1000,3500,20],['اسكرينة حماية زجاج','acc','اسكرينات حماية',120,700,3000,25],['باور بانك 10000mAh','acc','باور بانك',14,18000,30000,3],['ذاكرة 64GB','acc','ذواكر وفلاشات',30,6000,11000,5],
+  ['شاشة Samsung A12','part','شاشات',4,45000,0,2,'Samsung A12 / A13'],['شاشة iPhone 11','part','شاشات',3,85000,0,2,'iPhone 11'],['بطارية iPhone 11','part','بطاريات',5,22000,0,2,'iPhone 11'],['منفذ شحن Type-C','part','منافذ شحن',15,3000,0,4,'أغلب أجهزة أندرويد'],['بطارية Samsung A','part','بطاريات',6,12000,0,3,'Samsung A series']]
+ .forEach(([name,kind,category,qty,cost,price,minQty,compat])=>{const date=at(50,9),a={id:uid(),name,kind,category,qty,cost,price,minQty,compat:compat||'',createdAt:date};DB.accessories.push(a);
+  const pid=uid(),amt=qty*cost;DB.purchases.push({id:pid,no:nextNo('purchase','PU-'),date,type:'stock',desc:qty+' × '+name,amount:amt,method:'كاش'});addCash('out',amt,'كاش','stock',pid,'شراء '+qty+' × '+name,date)});
+ // شراء مستعمل من زبائن
+ [46,40,33,27,21,16,11,7,3,1].forEach(day=>{const m=pick(USED),c=pick(custs),date=at(day),pid=uid(),cost=rnd(m[3]*(0.9+R()*0.2));
+  const d=createDevice({brand:m[0],model:m[1],storage:m[2],color:pick(COLORS),imei:imei(),condition:'used',grade:pick(GRADES.slice(0,3)),battery:String(ri(78,95)),cost,price:rnd(cost*1.17),source:'customer',supplier:c.name,purchaseId:pid,notes:pick(['','مع الكرتونة','خدش بسيط في الإطار',''])});d.addedAt=date;
+  c.idNo=c.idNo||ri(100000,999999)+'-'+ri(10,99);
+  DB.purchases.push({id:pid,no:nextNo('purchase','PU-'),date,type:'customer',customerId:c.id,sellerName:c.name,sellerPhone:c.phone,idType:'بطاقة قومية',idNo:c.idNo,deviceIds:[d.id],desc:devName(d),imei:d.imei,amount:cost,method:'كاش'});
+  addCash('out',cost,'كاش','purchase',pid,'شراء مستعمل: '+devName(d)+' من '+c.name,date)});
+ // المبيعات يوماً بيوم
+ const sell=(date,trade)=>{
+  const avail=DB.devices.filter(d=>d.status==='in_stock'&&d.addedAt<date&&num(d.price)),items=[];
+  if((R()<.5||trade)&&avail.length){const d=pick(avail),price=d.price-pick([0,0,0,5000,10000]);
+   items.push({type:'device',refId:d.id,name:devName(d),imei:d.imei,condition:d.condition,qty:1,cost:d.cost,price,warranty:d.condition==='new'?30:7});d.status='sold';d.soldAt=date;d.soldPrice=price}
+  const na=items.length?ri(0,2):ri(1,3);
+  for(let k=0;k<na;k++){const a=pick(DB.accessories.filter(x=>x.kind==='acc'&&x.qty>0));if(!a)break;const ex=items.find(i=>i.refId===a.id);if(ex)ex.qty++;else items.push({type:'acc',refId:a.id,name:a.name,qty:1,cost:a.cost,price:a.price});a.qty--}
+  if(!items.length)return null;
+  const c=(R()<.6||trade)?pick(custs):null,id=uid(),no=nextNo('sale','INV-'),sub=sum(items,i=>i.price*i.qty),disc=sub>200000&&R()<.2?5000:0,total=sub-disc;
+  let tradeIn=null;
+  if(trade){const m=pick(USED.slice(2)),tv=rnd(m[3]*.85),pid=uid();
+   const d=createDevice({brand:m[0],model:m[1],storage:m[2],color:pick(COLORS),imei:imei(),condition:'used',grade:'جيد',battery:String(ri(75,88)),cost:tv,price:rnd(tv*1.2),source:'tradein',supplier:c.name,purchaseId:pid});d.addedAt=date;
+   DB.purchases.push({id:pid,no:nextNo('purchase','PU-'),date,type:'tradein',sellerName:c.name,sellerPhone:c.phone,idNo:c.idNo||'',deviceIds:[d.id],desc:devName(d),amount:tv,method:'مقايضة',saleId:id});
+   tradeIn={deviceId:d.id,name:devName(d),imei:d.imei,value:tv}}
+  const net=total-(tradeIn?tradeIn.value:0),method=pick(['كاش','كاش','كاش','بنكك','بنكك','فوري','أوكاش']);
+  items.forEach(i=>{if(i.type==='device')devById(i.refId).saleId=id});
+  DB.sales.push({id,no,date,customerId:c?.id||'',customerName:c?.name||'',customerPhone:c?.phone||'',items,subtotal:sub,discount:disc,total,tradeIn,net,method,note:''});
+  if(net>0)addCash('in',net,method,'sale',id,'فاتورة '+no,date);else if(net<0)addCash('out',-net,method,'sale',id,'فرق مقايضة '+no,date);
+  return id};
+ for(let day=45;day>=0;day--){const n=day===0?ri(2,3):ri(1,3);Array.from({length:n},()=>at(day)).sort().forEach((t,k)=>sell(t,[38,22,9].includes(day)&&k===0))}
+ // فاتورة مرتجعة
+ const rs=DB.sales.find(s=>!s.tradeIn&&s.items.some(i=>i.type==='device')&&daysSince(s.date)<12&&daysSince(s.date)>5);
+ if(rs){rs.items.forEach(i=>{if(i.type==='device'){const d=devById(i.refId);d.status='in_stock';d.saleId='';d.soldAt='';d.soldPrice=0}else{const a=accById(i.refId);a.qty+=i.qty}});
+  rs.returned=true;rs.returnedAt=addDays(rs.date,1).toISOString();addCash('out',rs.net,rs.method,'return',rs.id,'مرتجع '+rs.no,rs.returnedAt)}
+ // الصيانة
+ const PROB=[['شاشة مكسورة',['شاشة Samsung A12','شاشة iPhone 11'],[90000,150000]],['تغيير بطارية',['بطارية iPhone 11','بطارية Samsung A'],[45000,35000]],['منفذ الشحن',['منفذ شحن Type-C'],[15000]],['مشكلة سوفتوير / تفليش',[],[15000]],['دخول ماء',[],[40000]],['نسيان رمز القفل',[],[10000]],['السماعة',[],[12000]]];
+ const RDEV=[['Samsung A12',0],['iPhone 11',1],['Samsung A32',0],['Redmi Note 10',0],['Tecno Spark 10',0],['Infinix Hot 12',0],['iPhone XR',1]];
+ [42,39,36,33,30,27,25,22,19,16,13,11,9,6,5,4,2,1,0].forEach((day,k)=>{
+  const c=pick(custs),[pn,parts,ests]=pick(PROB),[dev,isI]=pick(RDEV),date=at(day),est=ests[Math.min(isI,ests.length-1)];
+  const r={id:uid(),no:nextNo('repair','RP-'),date,status:'received',customerId:c.id,customerName:c.name,phone:c.phone,device:dev,imei:R()<.3?imei():'',problem:pn,passcode:R()<.4?String(ri(1000,9999)):'',
+   dueDate:dayKey(addDays(date,2)),withItems:pick([['شريحة'],['كفر'],[],['شريحة','كفر']]),condNote:pick(['','خدش بسيط في الظهر','','الإطار مضروب']),estimate:est,deposit:R()<.7?rnd(est*.3):0,depositMethod:'كاش',parts:[],finalPrice:0};
+  if(r.deposit)addCash('in',r.deposit,'كاش','repair',r.id,'عربون صيانة '+r.no,date);
+  const st=day===9?'ready':day>5?(k===3?'cancelled':'delivered'):day>=4?'ready':day>=2?'in_progress':'received';
+  if(st!=='received'&&parts.length){const a=DB.accessories.find(x=>x.name===parts[Math.min(isI,parts.length-1)]);if(a&&a.qty>0){a.qty--;r.parts.push({accId:a.id,name:a.name,qty:1,cost:a.cost,price:a.price})}}
+  r.status=st;
+  if(st==='ready'){r.readyAt=at(Math.max(day-1,0));r.finalPrice=est}
+  if(st==='delivered'){r.finalPrice=est+pick([0,0,5000,-5000]);r.deliveredAt=addDays(date,ri(1,3)).toISOString();r.payMethod=pick(['كاش','بنكك']);const rem=r.finalPrice-r.deposit;if(rem>0)addCash('in',rem,r.payMethod,'repair',r.id,'تسليم صيانة '+r.no,r.deliveredAt)}
+  if(st==='cancelled'){r.parts.forEach(p=>{accById(p.accId).qty++});r.parts=[];r.cancelledAt=addDays(date,1).toISOString();if(r.deposit)addCash('out',r.deposit,'كاش','repair',r.id,'رد عربون '+r.no,r.cancelledAt)}
+  DB.repairs.push(r)});
+ // المصروفات
+ const exp=(day,category,amount,note,method)=>{const e={id:uid(),date:at(day,ri(8,12)),category,amount,method:method||'كاش',note:note||''};DB.expenses.push(e);addCash('out',amount,e.method,'expense',e.id,category+(note?' - '+note:''),e.date)};
+ exp(44,'إيجار المحل',450000,'إيجار الشهر');exp(14,'إيجار المحل',450000,'إيجار الشهر');
+ exp(30,'رواتب وأجور',300000,'راتب مساعد المحل','بنكك');exp(0,'رواتب وأجور',300000,'راتب مساعد المحل','بنكك');
+ for(let d=45;d>=0;d-=4)exp(d,'وقود المولد',rnd(35000+R()*10000),'جازولين');
+ exp(25,'كهرباء',60000,'شحن عداد');exp(5,'كهرباء',60000,'شحن عداد');exp(20,'اتصالات وإنترنت',25000,'باقة إنترنت');
+ [40,28,17,8].forEach(d=>exp(d,'ضيافة',5000,'شاي وماء'));exp(12,'ترحيل ونقل',15000,'ترحيل بضاعة من المورد');
+ addCash('out',500000,'كاش','manual',uid(),'سحب المالك',at(15,20));
+ addCash('out',200000,'كاش','manual',uid(),'تحويل من الكاش إلى بنكك',at(10,20));addCash('in',200000,'بنكك','manual',uid(),'تحويل من الكاش إلى بنكك',at(10,20));
+ // تفاصيل لإظهار التنبيهات
+ const fresh=DB.devices.filter(d=>d.status==='in_stock'&&daysSince(d.addedAt)<=3);fresh.slice(0,2).forEach(d=>d.price=0);
+ DB.blacklist.push({imei:'359876543210983',reason:'مسروق - بلاغ من صاحبه',date:at(10)},{imei:imei(),reason:'مفقود - صاحبه أبلغ المحل',date:at(4)});
+ const S=DB.settings;S.lastBackup=at(1,22);S.lastClose=S.lastBackup;S.lastDrill=null;
+ save();closeModal();go('dashboard');toast('تم تحميل بيانات تجريبية لشهر ونصف ✓','ok');
 }
+function clearAll(){const s=DB.settings;DB=DEF();DB.settings=s;
+ if(s.demo){Object.assign(s,{shopName:'محل الهواتف',phone:'',address:'',lastBackup:null,lastClose:null,lastDrill:null});s.demo=false}
+ DB.settings.shopId=s.shopId;save();render();toast('تم المسح')}
 
 /* ============ تشغيل ============ */
 function unlock(){if(val('lockPin')===DB.settings.pin){$('#lock').classList.add('hidden');$('#lockPin').value='';nagOnStart()}else{toast('رمز خاطئ','err');$('#lockPin').value=''}}
