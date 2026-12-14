@@ -670,7 +670,7 @@ function saleText(s){const S=DB.settings;let t=`*${S.shopName}*\nفاتورة ${
 function showSale(id){const s=saleById(id);if(!s)return;
  modal('فاتورة '+s.no,`<div class="preview">${saleReceipt(s)}</div>
  <div class="btns"><button class="btn" onclick="printHTML(saleReceipt(saleById('${id}')))"><i class=ic-printer></i> طباعة</button><button class="btn ok" onclick="openWA('${esc(s.customerPhone)}',saleText(saleById('${id}')))">واتساب</button>
- ${s.returned?'':`<button class="btn err" onclick="returnSale('${id}')">↩️ إرجاع الفاتورة</button>`}</div>
+ ${s.returned?'':`<button class="btn err" onclick="returnSale('${id}')">${ic('swap')}إرجاع الفاتورة</button>`}</div>
  <div class="small muted" style="margin-top:8px">ربح الفاتورة: ${money(saleProfit(s))}${s.returned?' — مرتجعة في '+fdate(s.returnedAt):''}</div>`)}
 function returnSale(id){
  const s=saleById(id);if(!s||s.returned)return;
@@ -883,7 +883,7 @@ function repDetail(id){
   <dl class="kv"><dt>الزبون</dt><dd>${esc(r.customerName)} — <span class="mono">${esc(r.phone)}</span></dd><dt>الجهاز</dt><dd>${esc(r.device)}${r.imei?' <span class="mono small">'+esc(r.imei)+'</span>':''}</dd>
   <dt>العطل</dt><dd>${esc(r.problem)}</dd>${r.passcode?`<dt>رمز القفل</dt><dd class="mono">${esc(r.passcode)}</dd>`:''}${(r.withItems||[]).length?`<dt>مستلم معه</dt><dd>${r.withItems.join('، ')}</dd>`:''}${r.condNote?`<dt>حالته</dt><dd>${esc(r.condNote)}</dd>`:''}
   <dt>التقدير</dt><dd>${money(r.estimate)}</dd><dt>العربون</dt><dd>${money(r.deposit)}</dd>${r.dueDate?`<dt>الموعد</dt><dd>${fdate(r.dueDate)}</dd>`:''}</dl>
-  ${done?'':`<div class="btns" style="margin:12px 0">${r.status==='received'?`<button class="btn sm" onclick="setRep('${id}','in_progress')">▶ بدء الإصلاح</button>`:''}${r.status!=='ready'?`<button class="btn sm ok" onclick="setRep('${id}','ready')"><i class=ic-check></i> جاهز للتسليم</button>`:''}<button class="btn sm sec" onclick="repairForm('${id}')"><i class=ic-edit></i> تعديل</button><button class="btn sm err" onclick="cancelRep('${id}')">إلغاء الطلب</button></div>`}
+  ${done?'':`<div class="btns" style="margin:12px 0">${r.status==='received'?`<button class="btn sm" onclick="setRep('${id}','in_progress')">${ic('wrench')}بدء الإصلاح</button>`:''}${r.status!=='ready'?`<button class="btn sm ok" onclick="setRep('${id}','ready')"><i class=ic-check></i> جاهز للتسليم</button>`:''}<button class="btn sm sec" onclick="repairForm('${id}')"><i class=ic-edit></i> تعديل</button><button class="btn sm err" onclick="cancelRep('${id}')">إلغاء الطلب</button></div>`}
   <h3 style="margin-top:12px">قطع الغيار المستخدمة</h3>
   ${(r.parts||[]).length?`<table class="t">${r.parts.map((p,i)=>`<tr><td>${esc(p.name)} × ${p.qty}</td><td class="n">${money(p.cost*p.qty)}</td><td style="width:36px">${done?'':`<button class="xbtn" onclick="removePart('${id}',${i})"><i class=ic-x></i></button>`}</td></tr>`).join('')}</table>`:'<div class="small muted">لا توجد قطع</div>'}
   ${done?'':`<div style="display:grid;grid-template-columns:1fr 70px auto;gap:6px;margin-top:8px"><select class="inp" id="rp_part"><option value="">اختر من المخزن...</option>${partsOpts.map(a=>`<option value="${a.id}">${esc(a.name)} (${a.qty})</option>`).join('')}</select><input class="inp" id="rp_qty" type="number" value="1" min="1"><button class="btn sm" onclick="addPart('${id}')">إضافة</button></div>`}
@@ -1113,7 +1113,7 @@ function vSettings(){const S=DB.settings;
   <div><label class="f">رمز الدخول (اتركه فارغاً لإلغائه)</label><input class="inp" id="s_pin" type="password" inputmode="numeric" value="${esc(S.pin)}"></div>
   <div class="full"><label class="f">ملاحظة أسفل الفاتورة</label><input class="inp" id="s_note" value="${esc(S.receiptNote)}"></div></div>
   <button class="btn block" style="margin-top:12px" onclick="saveSettings()">حفظ الإعدادات</button></div>
- <div class="card"><h3>أدوات</h3><div class="btns"><button class="btn sec" onclick="ask('تحميل بيانات تجريبية لشهر ونصف من عمل المحل؟ ستحل محل أي بيانات موجودة (تُحفظ لقطة قبلها)، ويمكن مسحها لاحقاً.',async()=>{await takeSnap('قبل تحميل البيانات التجريبية');loadDemo()})"><i class=ic-flask></i> تحميل بيانات تجريبية</button><button class="btn err" onclick="ask('مسح كل البيانات نهائياً؟ ستُحفظ لقطة قبل المسح يمكنك الرجوع إليها.',()=>ask('تأكيد أخير: سيُحذف كل شيء.',async()=>{await takeSnap('قبل مسح كل البيانات');clearAll()}))">🗑️ مسح كل البيانات</button></div></div>`}
+ <div class="card"><h3>${ic('flask')}أدوات</h3><div class="btns"><button class="btn sec" onclick="ask('تحميل بيانات تجريبية لشهر ونصف من عمل المحل؟ ستحل محل أي بيانات موجودة (تُحفظ لقطة قبلها)، ويمكن مسحها لاحقاً.',async()=>{await takeSnap('قبل تحميل البيانات التجريبية');loadDemo()})"><i class=ic-flask></i> تحميل بيانات تجريبية</button><button class="btn err" onclick="ask('مسح كل البيانات نهائياً؟ ستُحفظ لقطة قبل المسح يمكنك الرجوع إليها.',()=>ask('تأكيد أخير: سيُحذف كل شيء.',async()=>{await takeSnap('قبل مسح كل البيانات');clearAll()}))">🗑️ مسح كل البيانات</button></div></div>`}
 function saveSettings(){const S=DB.settings;Object.assign(S,{shopName:val('s_name')||'محل الهواتف',owner:val('s_owner'),phone:val('s_phone'),address:val('s_addr'),warrantyNew:num(val('s_wn')),warrantyUsed:num(val('s_wu')),warrantyRepair:num(val('s_wr')),staleDays:num(val('s_stale'))||45,printSize:val('s_print'),pin:val('s_pin'),receiptNote:val('s_note')});save();render();toast('تم الحفظ','ok')}
 
 /* ============ حماية البيانات: أدوات التشفير والضغط ============ */
@@ -1152,7 +1152,7 @@ async function openBackup(text){
   if(!hasCrypto())throw new Error('هذا المتصفح لا يدعم فك التشفير');
   let pass=DB.settings.bkPass,ok=false;
   for(let t=0;t<4&&!ok;t++){
-   if(!pass){pass=await passPrompt('🔐 كلمة سر النسخة','هذه النسخة مشفّرة. أدخل كلمة سر النسخ الاحتياطي.');if(pass===null)throw new Error('CANCEL')}
+   if(!pass){pass=await passPrompt('كلمة سر النسخة','هذه النسخة مشفّرة. أدخل كلمة سر النسخ الاحتياطي.');if(pass===null)throw new Error('CANCEL')}
    try{body=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:B64.dec(env.iv)},await deriveKey(pass,B64.dec(env.salt)),B64.dec(env.data)));ok=true}
    catch(e){toast('كلمة السر غير صحيحة','err');pass=''}}
   if(!ok)throw new Error('تعذّر فك التشفير: كلمة السر غير صحيحة أو الملف تالف');
@@ -1250,7 +1250,7 @@ async function dailySnap(){const t=dayKey(new Date());if(snapDay===t||storeMode!
 async function renderSnaps(){const el=$('#snapList');if(!el)return;
  if(storeMode!=='idb'){el.innerHTML='<div class="small muted">اللقطات غير متاحة في وضع التخزين الحالي.</div>';return}
  const idx=((await IDB.get('snapIdx'))||[]).slice().reverse();
- el.innerHTML=idx.length?idx.map(s=>`<div class="row" style="cursor:default"><div class="av ${s.auto?'b':'n'}">${ic(s.auto?'calendar':'pin')}</div><div class="row-main"><b>${s.auto?'📅 بداية يوم '+fdate(s.date):'📌 '+esc(s.label)}</b><div class="small muted">${fdt(s.date)} · ${s.meta.devices} جهاز · ${s.meta.sales} فاتورة · ${s.meta.repairs} صيانة</div></div><button class="btn sm sec" onclick="restoreSnap('${s.id}')">رجوع لها</button></div>`).join('')
+ el.innerHTML=idx.length?idx.map(s=>`<div class="row" style="cursor:default"><div class="av ${s.auto?'b':'n'}">${ic(s.auto?'calendar':'pin')}</div><div class="row-main"><b>${s.auto?'بداية يوم '+fdate(s.date):esc(s.label)}</b><div class="small muted">${fdt(s.date)} · ${s.meta.devices} جهاز · ${s.meta.sales} فاتورة · ${s.meta.repairs} صيانة</div></div><button class="btn sm sec" onclick="restoreSnap('${s.id}')">رجوع لها</button></div>`).join('')
   :'<div class="small muted">ستُحفظ أول لقطة تلقائياً عند بداية يوم العمل.</div>'}
 function restoreSnap(id){ask('الرجوع إلى هذه اللقطة؟ ستُحفظ لقطة من الوضع الحالي أولاً، فيمكنك التراجع.',async()=>{
  const d=await IDB.get('snap:'+id);if(!d)return toast('اللقطة غير موجودة','err');await takeSnap('قبل الرجوع للقطة');applyRestore(d,'full');toast('تم الرجوع ✓','ok')})}
@@ -1384,7 +1384,7 @@ function backupCard(){const S=DB.settings,l=protLevel(),lp=lastProt();
  </div></details></div>`}
 async function fillSettingsAsync(){renderSnaps();
  const el=$('#persistSt');try{if(navigator.storage&&navigator.storage.persisted){const p=await navigator.storage.persisted();let est='';if(navigator.storage.estimate){const e=await navigator.storage.estimate();est=' · المساحة المستخدمة '+Math.round((e.usage||0)/1024)+' KB'}
-  el.innerHTML=(p?'✓ المتصفح يحمي بيانات النظام من الحذف التلقائي':'⚠️ المتصفح قد يحذف البيانات عند امتلاء الذاكرة — ثبّت النظام كتطبيق لتقليل ذلك')+est}}catch(e){}
+  el.innerHTML=(p?'<i class=ic-check></i> المتصفح يحمي بيانات النظام من الحذف التلقائي':'<i class=ic-alert></i> المتصفح قد يحذف البيانات عند امتلاء الذاكرة — ثبّت النظام كتطبيق لتقليل ذلك')+est}}catch(e){}
  renderInstall()}
 let installEvt=null;
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvt=e;renderInstall()});
