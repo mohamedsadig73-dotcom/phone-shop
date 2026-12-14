@@ -1,6 +1,6 @@
 // يجعل النظام يعمل بدون إنترنت بعد أول فتح. غيّر رقم الإصدار عند كل تحديث لـ index.html
-const CACHE='phone-shop-v8';
-const FILES=['./','index.html','manifest.webmanifest','icon-32.png','icon-180.png','icon-192.png','icon-512.png','fonts/plex-ar-400.woff2','fonts/plex-ar-500.woff2','fonts/plex-ar-700.woff2','fonts/plex-la-400.woff2','fonts/plex-la-500.woff2','fonts/plex-la-700.woff2'];
+const CACHE='phone-shop-v9';
+const FILES=['./','index.html','manifest.webmanifest','icon-32.png','icon-180.png','icon-192.png','icon-512.png','tac.json','fonts/plex-ar-400.woff2','fonts/plex-ar-500.woff2','fonts/plex-ar-700.woff2','fonts/plex-la-400.woff2','fonts/plex-la-500.woff2','fonts/plex-la-700.woff2'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
 self.addEventListener('fetch',e=>{

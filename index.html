@@ -225,6 +225,22 @@ details.sec>.in{padding:0 14px 14px}
 .mrow{display:flex;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid #edf0f3}
 .mrow:last-child{border-bottom:0}
 .mrow .row-main b{font-size:14.5px}
+/* الماسح */
+.ig{display:flex;gap:8px}.ig .inp{flex:1}.scbtn{width:50px;padding:0;height:46px;flex:none;font-size:20px}
+#scanner{position:fixed;inset:0;z-index:150;background:#000;display:flex;flex-direction:column}
+#scanner.hidden{display:none}
+#scanner.nocam .sc-frame{visibility:hidden}
+#scV{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.sc-top{position:relative;z-index:2;display:flex;align-items:center;gap:10px;padding:14px;color:#fff;background:linear-gradient(#000a,#0000)}
+.sc-top b{font-size:17px;flex:1}.sc-top .cnt{background:var(--acc);border-radius:10px;padding:2px 10px;font-weight:700;font-size:14px}
+.sc-top button{width:42px;height:42px;border-radius:12px;border:0;background:rgba(255,255,255,.18);color:#fff;font-size:20px;display:grid;place-items:center}
+.sc-frame{position:relative;z-index:1;margin:auto;width:min(84vw,380px);height:150px;border-radius:18px;box-shadow:0 0 0 2000px rgba(0,0,0,.45);border:3px solid rgba(255,255,255,.9)}
+.sc-frame::after{content:"";position:absolute;left:8%;right:8%;top:50%;height:2px;background:var(--acc);box-shadow:0 0 12px var(--acc);animation:scl 1.6s ease-in-out infinite}
+@keyframes scl{0%,100%{transform:translateY(-55px)}50%{transform:translateY(55px)}}
+.sc-bot{position:relative;z-index:2;background:#fff;border-radius:22px 22px 0 0;padding:14px 16px calc(14px + env(safe-area-inset-bottom));max-height:46vh;overflow-y:auto}
+#scMsg{font-size:13.5px;color:var(--tx2);margin-bottom:10px;display:flex;gap:6px;align-items:center}
+.sc-it{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--bd);border-radius:12px;margin-bottom:6px;font-size:14px;background:#f9fbfc}
+.sc-it.bad{background:var(--errl);border-color:#f6cfd5}
 /* الإيصالات */
 #printArea{display:none}
 .rc{font-family:Tahoma,Arial,sans-serif;color:#000;font-size:13px;line-height:1.45;margin:0 auto;background:#fff}
@@ -315,6 +331,11 @@ details.sec>.in{padding:0 14px 14px}
 
 <div id="modal" class="modal hidden" onclick="if(event.target===this)closeModal()"><div class="modal-box"><div class="modal-head"><h3 id="modalTitle"></h3><button onclick="closeModal()">✕</button></div><div id="modalBody"></div></div></div>
 <div id="confirmBox" class="modal hidden"><div class="modal-box" style="max-width:420px"><div class="modal-head"><h3>تأكيد</h3></div><p id="confirmMsg" style="margin-top:0"></p><div class="btns"><button class="btn" id="confirmYes">نعم، متابعة</button><button class="btn sec" onclick="$('#confirmBox').classList.add('hidden')">إلغاء</button></div></div></div>
+<div id="scanner" class="hidden"><video id="scV" playsinline muted autoplay></video>
+ <div class="sc-top"><button onclick="scanClose()" aria-label="إغلاق"><i class=ic-x></i></button><b id="scTitle"></b><span class="cnt" id="scCount"></span></div>
+ <div class="sc-frame"></div>
+ <div class="sc-bot"><div id="scMsg"></div><div class="ig" style="margin-bottom:10px"><input class="inp" id="scMan" inputmode="numeric" style="letter-spacing:.5px" placeholder="أو اكتب رقم IMEI يدوياً" onkeyup="if(event.key==='Enter')scanManual()"><button class="btn sec" style="height:46px" onclick="scanManual()">إضافة</button></div>
+ <div id="scList"></div><button class="btn ok block" id="scDone" style="margin-top:8px" onclick="scanDone()"><i class=ic-check></i>تم</button></div></div>
 <div id="toast"></div>
 <div id="printArea"></div>
 <div id="lock" class="hidden"><div class="lk"><i class=ic-lock></i></div><div style="font-weight:700;font-size:18px" id="lockName"></div><input id="lockPin" class="inp" type="password" inputmode="numeric" placeholder="••••" onkeyup="if(event.key==='Enter')unlock()"><button class="btn warn" onclick="unlock()">دخول</button></div>
@@ -353,7 +374,7 @@ const SRC={sale:'مبيعات',purchase:'مشتريات',repair:'صيانة',exp
 const DEF=()=>({v:1,
  settings:{shopName:'محل الهواتف',owner:'',phone:'',address:'',warrantyNew:30,warrantyUsed:7,warrantyRepair:14,receiptNote:'الضمان لا يشمل الكسر أو دخول السوائل أو فتح الجهاز خارج المحل.',pin:'',lastBackup:null,printSize:'th',staleDays:45,shopId:'',bkPass:'',backupPhone:'',sbUrl:'',sbKey:'',sbBucket:'backups',cloudOn:false,cloudRole:'',lastCloud:null,lastCloudFull:null,cloudErr:'',lastChange:null,lastClose:null,lastDrill:null,lastFullFile:null},
  devices:[],accessories:[],customers:[],sales:[],purchases:[],repairs:[],expenses:[],cashMoves:[],blacklist:[],
- counters:{sale:0,purchase:0,repair:0}});
+ counters:{sale:0,purchase:0,repair:0},tacLearn:{},counts:[],countSession:null});
 let DB=DEF();
 
 /* ============ التخزين (IndexedDB مع بديل) ============ */
@@ -388,7 +409,7 @@ function openWA(phone,text){window.open(waLink(phone,text),'_blank')}
 
 const VIEWS={
  dashboard:['home','الرئيسية',vDashboard],pos:['cart','نقطة البيع',vPOS],devices:['phone','الأجهزة',vDevices],buy:['buyin','شراء جهاز مستعمل',vBuy],
- repairs:['wrench','الصيانة',vRepairs],acc:['headphones','الإكسسوارات والقطع',vAcc],sep1:null,sales:['receipt','سجل المبيعات',vSales],customers:['users','العملاء',vCustomers],
+ repairs:['wrench','الصيانة',vRepairs],acc:['headphones','الإكسسوارات والقطع',vAcc],count:['scan','جرد الأجهزة',vCount],sep1:null,sales:['receipt','سجل المبيعات',vSales],customers:['users','العملاء',vCustomers],
  cash:['wallet','الصندوق',vCash],expenses:['down','المصروفات',vExpenses],reports:['chart','التقارير',vReports],sep2:null,imei:['search','فحص IMEI',vImei],settings:['sliders','الإعدادات والحماية',vSettings]};
 let cur='dashboard',F={},_after=null;
 function buildNav(){
@@ -429,8 +450,8 @@ function upsertCustomer(o){
 function createDevice(o){
  const d={id:uid(),brand:o.brand||'',model:o.model||'',storage:o.storage||'',ram:o.ram||'',color:o.color||'',imei:cleanImei(o.imei),imei2:cleanImei(o.imei2),
   condition:o.condition||'new',grade:o.grade||'',battery:o.battery||'',cost:num(o.cost),price:num(o.price),status:'in_stock',source:o.source||'supplier',
-  supplier:o.supplier||'',purchaseId:o.purchaseId||'',saleId:'',addedAt:nowISO(),soldAt:'',notes:o.notes||''};
- DB.devices.push(d);return d;
+  supplier:o.supplier||'',purchaseId:o.purchaseId||'',saleId:'',addedAt:nowISO(),soldAt:'',notes:o.notes||'',tacMismatch:!!o.tacMismatch};
+ DB.devices.push(d);tacLearn(d);return d;
 }
 function blacklisted(imei){imei=cleanImei(imei);return imei?DB.blacklist.find(b=>b.imei===imei):null}
 function imeiHistory(imei){
@@ -524,7 +545,7 @@ function vPOS(){
  return `<div class="page-head"><h2>${ic('cart')}نقطة البيع</h2>${cart.items.length||cart.tradeIn?'<button class="btn sm sec" onclick="ask(\'تفريغ الفاتورة الحالية؟\',()=>{cart=newCart();render()})">فاتورة جديدة</button>':''}</div>
  <div class="grid2">
   <div class="card"><h3>${ic('plus')}إضافة صنف</h3>
-   <div class="search"><input id="posQ" class="inp" placeholder="الموديل أو IMEI أو اسم الإكسسوار..." oninput="posSearch()"></div>
+   <div class="ig"><div class="search" style="flex:1"><input id="posQ" class="inp" placeholder="الموديل أو IMEI أو اسم الإكسسوار..." oninput="posSearch()"></div><button class="btn warn scbtn" title="مسح للبيع" onclick="scanOpen('مسح الأجهزة للبيع','cont',im=>{const d=DB.devices.find(x=>x.status==='in_stock'&&(x.imei===im||x.imei2===im));if(!d)return{ok:false,msg:'غير موجود في المخزن'};if(cart.items.some(i=>i.refId===d.id))return{ok:true,msg:'مضاف مسبقاً: '+devName(d)};addDev(d.id);return{ok:true,msg:'أُضيف: '+devName(d)}})">${ic('scan')}</button></div>
    <div class="small muted" style="margin:8px 0 12px;display:flex;gap:6px;align-items:center">${ic('scan')}قارئ الباركود: إدخال IMEI كامل يضيف الجهاز مباشرة.</div>
    <div id="posRes" class="list"></div></div>
   <div class="card" id="cartBox"></div>
@@ -586,8 +607,8 @@ function setQty(ix,v){const it=cart.items[ix],a=accById(it.refId),q=Math.max(1,M
 function fillCust(p){const n=normPhone(p);const c=n&&DB.customers.find(x=>normPhone(x.phone)===n);if(c){cart.cust.name=c.name;$('#cName').value=c.name;toast('زبون مسجل: '+c.name)}}
 function deviceFields(p,o){o=o||{};return `
  <div class="form-grid">
-  <div><label class="f req">الماركة</label><input class="inp" id="${p}brand" list="brandsList" value="${esc(o.brand)}"></div>
-  <div><label class="f req">الموديل</label><input class="inp" id="${p}model" value="${esc(o.model)}" placeholder="مثال: A15 / 13 Pro Max"></div>
+  <div><label class="f req">الماركة</label><input class="inp" id="${p}brand" list="brandsList" value="${esc(o.brand)}" onchange="imeiRe('${p}')"></div>
+  <div><label class="f req">الموديل</label><input class="inp" id="${p}model" value="${esc(o.model)}" placeholder="مثال: A15 / 13 Pro Max" onchange="imeiRe('${p}')"></div>
   <div><label class="f">السعة</label><input class="inp" id="${p}storage" list="storList" value="${esc(o.storage)}"></div>
   <div><label class="f">الرام</label><input class="inp" id="${p}ram" value="${esc(o.ram)}" placeholder="مثال: 8GB"></div>
   <div><label class="f">اللون</label><input class="inp" id="${p}color" value="${esc(o.color)}"></div>
@@ -602,7 +623,7 @@ function tradeInForm(){
  const t=cart.tradeIn||{};
  modal('جهاز المقايضة (الذي يسلّمه الزبون)',`
   ${deviceFields('t_',t)}
-  <div class="fg" style="margin-top:10px"><label class="f req">IMEI</label><input class="inp mono" id="t_imei" inputmode="numeric" value="${esc(t.imei)}" onchange="$('#t_chk').innerHTML=imeiCheckHTML(this.value)"><div id="t_chk">${imeiCheckHTML(t.imei)}</div></div>
+  ${imeiField('t_','IMEI (يملأ الموديل تلقائياً)',true,t.imei)}
   <div class="form-grid">
    <div><label class="f req">قيمة الاستلام (تُخصم من الفاتورة)</label><input class="inp" id="t_value" inputmode="numeric" value="${num(t.value)||''}"></div>
    <div><label class="f">سعر البيع المقترح لاحقاً</label><input class="inp" id="t_price" inputmode="numeric" value="${num(t.price)||''}"></div>
@@ -610,14 +631,16 @@ function tradeInForm(){
   </div>
   <div class="small muted" style="margin:8px 0">سيُضاف هذا الجهاز تلقائياً إلى مخزونك كجهاز مستعمل عند إتمام البيع.</div>
   <button class="btn block" onclick="saveTradeIn()">حفظ</button>`);
+ if(t.imei)imeiSmart('t_');
 }
-function saveTradeIn(){
+async function saveTradeIn(){
  const d=readDev('t_');d.imei=cleanImei(val('t_imei'));d.value=num(val('t_value'));d.price=num(val('t_price'));d.idNo=val('t_idNo');
  if(!d.brand||!d.model)return toast('الماركة والموديل مطلوبان','err');
  if(!d.imei)return toast('IMEI مطلوب لجهاز المقايضة','err');
  if(blacklisted(d.imei))return toast('الجهاز في القائمة السوداء!','err');
  if(DB.devices.some(x=>x.status==='in_stock'&&x.imei===d.imei))return toast('هذا IMEI موجود في مخزونك','err');
  if(!d.value)return toast('أدخل قيمة الاستلام','err');
+ await TAC.load();const g=await tacGuard(d.imei,d.brand,d.model);if(!g.ok)return;d.tacMismatch=g.mismatch;
  cart.tradeIn=d;closeModal();renderCart();
 }
 function checkout(){
@@ -687,7 +710,7 @@ function returnSale(id){
 function vDevices(){
  F.dev=Object.assign({st:'in_stock',cond:'all',q:'',sort:'new'},F.dev);
  _after=devList;
- return `<div class="page-head"><h2>${ic('phone')}الأجهزة</h2><div class="btns"><button class="btn sec" onclick="go('buy')"><i class=ic-buyin></i> شراء من زبون</button><button class="btn" onclick="deviceForm()">+ إدخال من مورد</button></div></div>
+ return `<div class="page-head"><h2>${ic('phone')}الأجهزة</h2><div class="btns"><button class="btn sec" onclick="go('count')">${ic('scan')}جرد</button><button class="btn sec" onclick="go('buy')"><i class=ic-buyin></i> شراء من زبون</button><button class="btn" onclick="deviceForm()">+ إدخال من مورد</button></div></div>
  <div class="card"><div class="filters">
   <div class="search"><input class="inp" placeholder="موديل، IMEI، لون، مورد..." value="${esc(F.dev.q)}" oninput="F.dev.q=this.value;devList()"></div>
   <select class="inp" onchange="F.dev.st=this.value;devList()">${opts([['in_stock','في المخزن'],['sold','مباعة'],['all','الكل']],F.dev.st)}</select>
@@ -713,8 +736,8 @@ function deviceForm(id){
  if(cur!=='devices'&&!id){}
  modal(d?'تعديل جهاز':'إدخال أجهزة من مورد',`
   ${deviceFields('d_',Object.assign({withCond:true},d||{}))}
-  ${d?`<div class="form-grid" style="margin-top:10px"><div><label class="f">IMEI 1</label><input class="inp mono" id="d_imei" value="${esc(d.imei)}"></div><div><label class="f">IMEI 2</label><input class="inp mono" id="d_imei2" value="${esc(d.imei2)}"></div></div>`
-  :`<div class="fg" style="margin-top:10px"><label class="f">أرقام IMEI (رقم في كل سطر — كل سطر = جهاز)</label><textarea class="inp mono" id="d_imeis" rows="4" placeholder="353912345678901&#10;353912345678919" oninput="$('#d_cnt').textContent=this.value.split('\\n').filter(x=>cleanImei(x)).length||1"></textarea><div class="small muted">عدد الأجهزة: <b id="d_cnt">1</b> — اتركه فارغاً لإدخال جهاز واحد بلا IMEI</div></div>`}
+  ${d?`${imeiField('d_','IMEI 1',false,d.imei,'edit')}<div class="fg"><label class="f">IMEI 2</label><input class="inp mono" id="d_imei2" value="${esc(d.imei2)}"></div>`
+  :`<div class="fg" style="margin-top:10px"><label class="f">أرقام IMEI (سطر لكل جهاز)</label><button type="button" class="btn ok block" style="height:46px;margin-bottom:8px" onclick="scanOpen('مسح كراتين الأجهزة','batch',items=>{const ta=$('#d_imeis');const ex=parseImeiLines(ta.value).map(x=>x.imei);const add=items.filter(x=>!ex.includes(x.imei)).map(x=>x.imei+(x.imei2?' / '+x.imei2:''));ta.value=(ta.value.trim()?ta.value.trim()+'\\n':'')+add.join('\\n');imeisSmart()})">${ic('scan')}مسح الكراتين بالكاميرا (دفعة)</button><textarea class="inp mono" id="d_imeis" rows="4" placeholder="353912345678901&#10;353912345678919 / 353912345678927" oninput="clearTimeout(window._ist);window._ist=setTimeout(imeisSmart,400)"></textarea><div class="small muted">عدد الأجهزة: <b id="d_cnt">1</b> — IMEI2 اختياري بعد علامة / · اتركه فارغاً لجهاز واحد بلا IMEI</div><div id="d_chk" style="margin-top:8px"></div></div>`}
   <div class="form-grid">
    <div><label class="f req">تكلفة الجهاز الواحد</label><input class="inp" id="d_cost" inputmode="numeric" value="${d?num(d.cost):''}"></div>
    <div><label class="f">سعر البيع</label><input class="inp" id="d_price" inputmode="numeric" value="${d?num(d.price)||'':''}"></div>
@@ -724,19 +747,20 @@ function deviceForm(id){
   </div>
   <datalist id="suppList">${[...new Set(DB.devices.filter(x=>x.source==='supplier'&&x.supplier).map(x=>x.supplier))].map(s=>`<option value="${esc(s)}">`).join('')}</datalist>
   <button class="btn block" style="margin-top:12px" onclick="saveDevice('${id||''}')">حفظ</button>`);
+ if(d&&d.imei)imeiSmart('d_','edit');
 }
 function saveDevice(id){
  const o=readDev('d_');o.cost=num(val('d_cost'));o.price=num(val('d_price'));o.supplier=val('d_supplier');o.notes=val('d_notes');
  if(!o.brand||!o.model)return toast('الماركة والموديل مطلوبان','err');
  if(id){const d=devById(id);const im=cleanImei(val('d_imei'));
   if(im&&DB.devices.some(x=>x.id!==id&&x.status==='in_stock'&&x.imei===im))return toast('IMEI مكرر في المخزن','err');
-  Object.assign(d,o,{imei:im,imei2:cleanImei(val('d_imei2'))});save();closeModal();render();return toast('تم الحفظ','ok')}
- const imeis=[...new Set(val('d_imeis').split('\n').map(cleanImei).filter(Boolean))];
- for(const im of imeis){if(blacklisted(im))return toast('IMEI في القائمة السوداء: '+im,'err');if(DB.devices.some(x=>x.status==='in_stock'&&(x.imei===im||x.imei2===im)))return toast('IMEI موجود في المخزن: '+im,'err')}
+  Object.assign(d,o,{imei:im,imei2:cleanImei(val('d_imei2'))});if(d.tacMismatch&&tacCompare(tacLookupSync(im),d.brand,d.model)!=='brand')d.tacMismatch=false;tacLearn(d);save();closeModal();render();return toast('تم الحفظ','ok')}
+ const lines=parseImeiLines(val('d_imeis')).filter((x,i,a)=>a.findIndex(y=>y.imei===x.imei)===i),imeis=lines.map(x=>x.imei);
+ for(const im of [...imeis,...lines.map(x=>x.imei2).filter(Boolean)]){if(blacklisted(im))return toast('IMEI في القائمة السوداء: '+im,'err');if(DB.devices.some(x=>x.status==='in_stock'&&(x.imei===im||x.imei2===im)))return toast('IMEI موجود في المخزن: '+im,'err')}
  const bad=imeis.filter(im=>!luhn(im));
  const doIt=()=>{
-  const list=imeis.length?imeis:[''],pid=uid(),method=val('d_method'),ids=[];
-  list.forEach(im=>ids.push(createDevice({...o,imei:im,source:'supplier',purchaseId:pid}).id));
+  const list=lines.length?lines:[{imei:'',imei2:''}],pid=uid(),method=val('d_method'),ids=[];
+  list.forEach(x=>ids.push(createDevice({...o,imei:x.imei,imei2:x.imei2,source:'supplier',purchaseId:pid}).id));
   const amount=o.cost*list.length;
   DB.purchases.push({id:pid,no:nextNo('purchase','PU-'),date:nowISO(),type:'supplier',sellerName:o.supplier,deviceIds:ids,desc:`${list.length} × ${o.brand} ${o.model}`,amount,method,paid:method!=='آجل'});
   if(method!=='آجل')addCash('out',amount,method,'purchase',pid,`شراء ${list.length} × ${o.brand} ${o.model}`);
@@ -749,6 +773,7 @@ function devDetail(id){
  const srcL={supplier:'مورد',customer:'شراء من زبون',tradein:'مقايضة'}[d.source]||'';
  modal(devName(d),`
   <div class="hero"><div><small>${d.status==='sold'?'بيع بـ':'سعر البيع'}</small><b>${num(d.price)||d.status==='sold'?money(d.status==='sold'?d.soldPrice||d.price:d.price):'بدون سعر'}</b></div><div style="text-align:left"><small>التكلفة</small><b style="font-size:16px">${money(d.cost)}</b></div></div>
+  ${d.tacMismatch?`<div class="alert e cx">${ic('alert')}<span class=at>هذا الجهاز سُجّل رغم أن رقم IMEI لا يطابق الماركة المدخلة. تحقّق منه قبل بيعه.</span></div>`:''}
   <div class="btns" style="margin-bottom:12px"><span class="badge ${d.condition==='new'?'b-new':'b-used'}">${d.condition==='new'?'جديد':'مستعمل'}</span><span class="badge b-p">${d.status==='in_stock'?'في المخزن':d.status==='sold'?'مباع':'أُعيد لصاحبه'}</span></div>
   <dl class="kv">
    <dt>IMEI</dt><dd class="mono">${esc(d.imei||'—')}${d.imei2?' / '+esc(d.imei2):''}</dd>
@@ -765,6 +790,7 @@ function devDetail(id){
   ${p&&p.idPhoto?`<h3>صورة إثبات الهوية</h3><img class="idimg" src="${p.idPhoto}">`:''}
   <div class="btns" style="margin-top:14px">
    ${d.status==='in_stock'?`<button class="btn ok" onclick="closeModal();go('pos');setTimeout(()=>addDev('${d.id}'),50)"><i class=ic-cart></i> بيع</button><button class="btn" onclick="deviceForm('${d.id}')"><i class=ic-edit></i> تعديل</button><button class="btn sec" onclick="quickPrice('${d.id}')"><i class=ic-tag></i> تغيير السعر</button>`:''}
+   ${d.imei&&d.imei.length===15?imeiInfoBtn(d.imei):''}
    ${p&&p.type==='customer'?`<button class="btn sec" onclick="printHTML(buyDeclaration(DB.purchases.find(x=>x.id==='${p.id}')))"><i class=ic-printer></i> إقرار البائع</button>`:''}
    ${d.status==='in_stock'&&!d.saleId?`<button class="btn err" onclick="delDevice('${d.id}')">حذف</button>`:''}
   </div>`);
@@ -788,8 +814,9 @@ function vBuy(){
     <div class="full"><label class="f">صورة الإثبات (اختياري)</label><label class="photo-btn">${ic('camera')}تصوير إثبات الهوية<input type="file" accept="image/*" capture="environment" onchange="takeIdPhoto(this)"></label><div id="b_ph"></div></div>
    </div></div>
   <div class="card"><h3>${ic('phone')}بيانات الجهاز</h3>
+   <div class="small muted" style="display:flex;gap:6px;align-items:center">${ic('zap')}ابدأ برقم IMEI: يتعرّف النظام على الموديل ويكشف عدم التطابق.</div>
+   ${imeiField('b_','IMEI (اطلب ‎*#06#‎ أو امسح الباركود)',true,'')}
    ${deviceFields('b_')}
-   <div class="fg" style="margin-top:10px"><label class="f req">IMEI (من ‎*#06#‎)</label><input class="inp mono" id="b_imei" inputmode="numeric" onchange="$('#b_chk').innerHTML=imeiCheckHTML(this.value)"><div id="b_chk"></div></div>
    <div class="form-grid">
     <div><label class="f req">مبلغ الشراء</label><input class="inp" id="b_cost" inputmode="numeric"></div>
     <div><label class="f">سعر البيع المقترح</label><input class="inp" id="b_price" inputmode="numeric"></div>
@@ -809,15 +836,17 @@ function saveBuy(){
  if(blacklisted(imei))return toast('⛔ الجهاز في القائمة السوداء — لا يمكن الشراء','err');
  if(DB.devices.some(x=>x.status==='in_stock'&&x.imei===imei))return toast('هذا IMEI موجود في مخزونك','err');
  if(!cost)return toast('أدخل مبلغ الشراء','err');
+ let mm=false;
  const doIt=()=>{
   const cust=upsertCustomer({name,phone,idNo}),pid=uid(),method=val('b_method');
-  const d=createDevice({...o,imei,condition:'used',cost,price:num(val('b_price')),source:'customer',supplier:name,purchaseId:pid,notes:val('b_notes')});
+  const d=createDevice({...o,imei,condition:'used',cost,price:num(val('b_price')),source:'customer',supplier:name,purchaseId:pid,notes:val('b_notes'),tacMismatch:mm});
   const p={id:pid,no:nextNo('purchase','PU-'),date:nowISO(),type:'customer',customerId:cust?.id,sellerName:name,sellerPhone:phone,idType:val('b_idType'),idNo,idPhoto:buyPhoto,deviceIds:[d.id],desc:devName(d),imei,amount:cost,method};
   DB.purchases.push(p);addCash('out',cost,method,'purchase',pid,'شراء مستعمل: '+devName(d)+' من '+name);
   save();buyPhoto='';
   modal('تم تسجيل الشراء ✓',`<div class="preview">${buyDeclaration(p)}</div><div class="btns"><button class="btn" onclick="printHTML(buyDeclaration(DB.purchases.find(x=>x.id==='${pid}')))"><i class=ic-printer></i> طباعة الإقرار</button><button class="btn sec" onclick="closeModal();render()">شراء جهاز آخر</button><button class="btn sec" onclick="closeModal();go('devices')">المخزن</button></div>`);
  };
- if(imei.length!==15||!luhn(imei))ask('رقم IMEI غير صحيح. الأجهزة المعدّلة أو المقلّدة قد تحمل أرقاماً غير صحيحة. هل أنت متأكد من المتابعة؟',doIt);else doIt();
+ const step2=()=>{if(imei.length!==15||!luhn(imei))ask('رقم IMEI غير صحيح. الأجهزة المعدّلة أو المقلّدة قد تحمل أرقاماً غير صحيحة. هل أنت متأكد من المتابعة؟',doIt);else doIt()};
+ TAC.load().then(()=>tacGuard(imei,o.brand,o.model)).then(g=>{if(!g.ok)return;mm=g.mismatch;if(mm)setTimeout(step2,60);else step2()});
 }
 function buyDeclaration(p){const S=DB.settings,d=devById((p.deviceIds||[])[0])||{};
  return `<div class="rc a4">${shopHead('إقرار بيع جهاز هاتف')}
@@ -854,7 +883,7 @@ function repairForm(id){
    <div><label class="f req">هاتف الزبون</label><input class="inp" id="r_phone" inputmode="tel" value="${esc(r.phone)}" onchange="const c=DB.customers.find(x=>normPhone(x.phone)===normPhone(this.value));if(c)$('#r_name').value=c.name"></div>
    <div><label class="f req">اسم الزبون</label><input class="inp" id="r_name" value="${esc(r.customerName)}"></div>
    <div><label class="f req">الجهاز</label><input class="inp" id="r_device" value="${esc(r.device)}" placeholder="مثال: Samsung A12"></div>
-   <div><label class="f">IMEI</label><input class="inp mono" id="r_imei" inputmode="numeric" value="${esc(r.imei)}"></div>
+   <div class="full">${imeiField('r_','IMEI (اختياري — يملأ اسم الجهاز)',false,r.imei)}</div>
    <div class="full"><label class="f req">العطل</label><input class="inp" id="r_problem" value="${esc(r.problem)}" list="probList"></div>
    <div><label class="f">رمز قفل الجهاز</label><input class="inp" id="r_pass" value="${esc(r.passcode)}"></div>
    <div><label class="f">موعد التسليم المتوقع</label><input class="inp" type="date" id="r_due" value="${r.dueDate?dayKey(r.dueDate):dayKey(addDays(new Date(),2))}"></div>
@@ -1090,13 +1119,14 @@ function vReports(){
 /* ============ فحص IMEI والقائمة السوداء ============ */
 function vImei(){_after=()=>$('#im_q').focus();
  return `<div class="page-head"><h2>${ic('search')}فحص IMEI</h2></div>
- <div class="card"><div style="display:flex;gap:8px"><input class="inp mono" id="im_q" inputmode="numeric" placeholder="أدخل رقم IMEI" value="${esc(F.imq||'')}" onkeyup="if(event.key==='Enter')imeiLookup()"><button class="btn" onclick="imeiLookup()">فحص</button></div><div id="im_res" style="margin-top:10px"></div></div>
+ <div class="card"><div class="ig"><input class="inp mono" id="im_q" inputmode="numeric" placeholder="أدخل رقم IMEI" value="${esc(F.imq||'')}" onkeyup="if(event.key==='Enter')imeiLookup()"><button class="btn sec scbtn" onclick="scanOpen('فحص IMEI','single',im=>{$('#im_q').value=im;imeiLookup()})">${ic('scan')}</button><button class="btn" onclick="imeiLookup()">فحص</button></div><div id="im_res" style="margin-top:10px"></div>
+ <div class="small muted" style="margin-top:10px">قاعدة الموديلات: ${TAC.d?Object.keys(TAC.d.t).length.toLocaleString('en-US')+' رمز':'تُحمَّل عند أول فحص'} + ${Object.keys(DB.tacLearn||{}).length} موديل تعلّمها المحل</div></div>
  <div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0"><i class=ic-ban></i> القائمة السوداء (${DB.blacklist.length})</h3><button class="btn sm err" onclick="blForm()">+ إضافة</button></div>
  <div class="small muted" style="margin:6px 0 10px">أجهزة مسروقة أو مُبلّغ عنها. سيمنعك النظام من شرائها أو استلامها في مقايضة.</div>
  ${DB.blacklist.length?`<table class="t">${DB.blacklist.map(b=>`<tr><td class="mono">${esc(b.imei)}</td><td>${esc(b.reason)}<div class="small muted">${fdate(b.date)}</div></td><td class="n"><button class="xbtn" onclick="ask('إزالة من القائمة السوداء؟',()=>{DB.blacklist=DB.blacklist.filter(x=>x.imei!=='${b.imei}');save();render()})"><i class=ic-x></i></button></td></tr>`).join('')}</table>`:'<div class="empty">القائمة فارغة</div>'}</div>`}
-function imeiLookup(){const q=cleanImei($('#im_q').value);F.imq=q;if(!q)return;const h=imeiHistory(q);
- $('#im_res').innerHTML=imeiCheckHTML(q,'lookup')+(h.devs.length?`<div class="list" style="margin-top:8px">${h.devs.map(d=>`<div class="row" onclick="devDetail('${d.id}')"><div class="row-main"><b>${esc(devName(d))}</b><div class="small muted">${d.status==='in_stock'?'في المخزن':d.status==='sold'?'مباع':'أُعيد لصاحبه'}</div></div><div class="row-side">›</div></div>`).join('')}</div>`:(!h.bl?'<div class="alert i">لا يوجد سجل لهذا الجهاز في المحل</div>':''))
-  +(h.bl?'':`<button class="btn sm err" style="margin-top:8px" onclick="blForm('${q}')">إضافة للقائمة السوداء</button>`)}
+async function imeiLookup(){const q=cleanImei($('#im_q').value);F.imq=q;if(!q)return;const h=imeiHistory(q);const f=await tacLookup(q);
+ $('#im_res').innerHTML=(f?`<div class="hero"><div><small>الموديل حسب رقم IMEI</small><b dir=ltr style="font-size:19px">${esc(f.brand+' '+f.model)}</b></div><span class="badge" style="background:rgba(255,255,255,.15);color:#fff">${f.src==='learned'?'سجل المحل':'قاعدة الموديلات'}</span></div>`:(q.length>=8?`<div class="alert i cx">${ic('info')}<span class=at>الموديل غير معروف في قاعدة البيانات</span></div>`:''))+imeiCheckHTML(q,'lookup')+(h.devs.length?`<div class="list" style="margin-top:8px">${h.devs.map(d=>`<div class="row" onclick="devDetail('${d.id}')"><div class="row-main"><b>${esc(devName(d))}</b><div class="small muted">${d.status==='in_stock'?'في المخزن':d.status==='sold'?'مباع':'أُعيد لصاحبه'}</div></div><div class="row-side">›</div></div>`).join('')}</div>`:(!h.bl?'<div class="alert i">لا يوجد سجل لهذا الجهاز في المحل</div>':''))
+  +`<div class="btns" style="margin-top:10px">${q.length===15?imeiInfoBtn(q):''}${h.bl?'':`<button class="btn sm err" onclick="blForm('${q}')">إضافة للقائمة السوداء</button>`}</div>`}
 function blForm(im){modal('إضافة للقائمة السوداء',`<div class="fg"><label class="f">IMEI</label><input class="inp mono" id="bl_i" value="${esc(im||'')}"></div><div class="fg"><label class="f">السبب</label><input class="inp" id="bl_r" list="blR"></div><datalist id="blR"><option value="مسروق - بلاغ من صاحبه"><option value="مفقود"><option value="بائع مشبوه"></datalist>
  <button class="btn err block" onclick="const i=cleanImei(val('bl_i'));if(!i)return toast('أدخل IMEI','err');if(!blacklisted(i))DB.blacklist.push({imei:i,reason:val('bl_r')||'—',date:nowISO()});save();closeModal();render();toast('أُضيف','ok')">إضافة</button>`)}
 
@@ -1393,6 +1423,133 @@ function renderInstall(){const b=$('#installBox');if(!b)return;
  const standalone=window.matchMedia&&matchMedia('(display-mode: standalone)').matches;
  b.innerHTML=standalone?'<div class="small" style="color:var(--ok)"><i class=ic-check></i> النظام مثبّت كتطبيق</div>':installEvt?'<button class="btn sm warn" onclick="installEvt.prompt();installEvt.userChoice.finally(()=>{installEvt=null;renderInstall()})"><i class=ic-phone></i> تثبيت النظام كتطبيق على الجهاز</button>':''}
 
+/* ============ ذكاء IMEI: قاعدة الموديلات + التعلّم + الماسح ============ */
+const TAC={d:null,p:null,
+ load(){if(this.d)return Promise.resolve(this.d);if(!this.p)this.p=fetch('tac.json').then(r=>{if(!r.ok)throw 0;return r.json()}).then(j=>{this.d=j;return j}).catch(()=>{this.p=null;return null});return this.p}};
+function tacOf(imei){imei=cleanImei(imei);return imei.length>=8?imei.slice(0,8):''}
+function tacLocal(t){const L=(DB.tacLearn||{})[t];return L?{brand:L.brand,model:L.model,storage:L.storage||'',src:'learned'}:null}
+function tacFromDb(t){const d=TAC.d;if(!d)return null;const i=d.t[t];if(i===undefined)return null;const m=d.m[i];return{brand:d.b[m[0]],model:m[1],storage:'',src:'db'}}
+function tacLookupSync(imei){const t=tacOf(imei);return t?(tacLocal(t)||tacFromDb(t)):null}
+async function tacLookup(imei){const t=tacOf(imei);if(!t)return null;const l=tacLocal(t);if(l)return l;await TAC.load();return tacFromDb(t)}
+function tacLearn(d){const t=tacOf(d.imei);if(!t||!d.brand||!d.model||d.tacMismatch)return;DB.tacLearn=DB.tacLearn||{};const o=DB.tacLearn[t];DB.tacLearn[t]={brand:d.brand,model:d.model,storage:d.storage||'',n:(o?o.n:0)+1}}
+const FAM=b=>{b=String(b||'').toLowerCase().replace(/\s+/g,'');if(/xiaomi|redmi|poco|^mi$/.test(b))return'xiaomi';if(/iphone|apple/.test(b))return'apple';if(/pixel|google/.test(b))return'google';return b};
+const normModel=s=>String(s||'').toLowerCase().replace(/galaxy|iphone|redmi|poco|5g|4g|\(.*?\)/g,'').replace(/[^a-z0-9]/g,'');
+function tacCompare(f,brand,model){if(!f)return null;if(!String(brand||'').trim()&&!String(model||'').trim())return'empty';if(FAM(brand)!==FAM(f.brand))return'brand';const a=normModel(model),b=normModel(f.model);if(!a||!b||a===b||a.includes(b)||b.includes(a))return'ok';return'model'}
+const fName=f=>`<bdi dir=ltr>${esc(f.brand+' '+f.model)}</bdi>`;
+function tacAlert(f,c){
+ if(c==='brand')return`<div class="alert e cx">${ic('alert')}<span class=at><b>تحذير:</b> رقم IMEI يخص جهاز <b>${fName(f)}</b> وليس الماركة المدخلة. قد يكون الجهاز مقلّداً أو رقمه معدّلاً، أو أن القصة غير صحيحة.</span></div>`;
+ if(c==='model')return`<div class="alert w cx">${ic('info')}<span class=at>رقم IMEI يشير إلى <b>${fName(f)}</b>. تأكد من الموديل؛ أحياناً تظهر الشركة الموديل برمز داخلي.</span></div>`;
+ if(c==='ok')return`<div class="alert o cx">${ic('check')}<span class=at>الموديل مطابق لرقم IMEI</span></div>`;return''}
+function flash(el){if(!el)return;el.style.transition='background .6s';el.style.background='#e3f5eb';setTimeout(()=>el.style.background='',900)}
+const imeiInfoBtn=im=>`<a class="btn sm sec" href="https://www.imei.info/?imei=${im}" target="_blank" rel="noopener">${ic('search')}فحص على imei.info</a>`;
+async function imeiSmart(p,ctx){
+ const imei=cleanImei(val(p+'imei')),box=$('#'+p+'chk');if(!box)return;
+ let h=imeiCheckHTML(imei,ctx),top='';
+ if(imei.length>=8){const f=await tacLookup(imei);if(cleanImei(val(p+'imei'))!==imei)return;
+  const bEl=$('#'+p+'brand'),mEl=$('#'+p+'model'),dEl=$('#'+p+'device');
+  if(f){
+   if(dEl){if(!dEl.value.trim()){dEl.value=f.brand+' '+f.model;flash(dEl);top=`<div class="alert o cx">${ic('zap')}<span class=at>تم التعرّف: <b>${fName(f)}</b></span></div>`}}
+   else if(bEl&&mEl&&!bEl.value.trim()&&!mEl.value.trim()){bEl.value=f.brand;mEl.value=f.model;flash(bEl);flash(mEl);
+    top=`<div class="alert o cx">${ic('zap')}<span class=at>تم التعرّف تلقائياً: <b>${fName(f)}</b> <span class="badge ${f.src==='learned'?'b-p':''}">${f.src==='learned'?'من سجل المحل':'من قاعدة الموديلات'}</span><br><span class=small>أكمل السعة واللون والحالة.</span></span></div>`}
+   else if(bEl&&mEl)top=tacAlert(f,tacCompare(f,bEl.value,mEl.value))}
+  else if(imei.length>=14)top=`<div class="alert i cx">${ic('info')}<span class=at>الموديل غير معروف لهذا الرقم. أدخله يدوياً وسيتذكره النظام في المرة القادمة.</span></div>`}
+ box.innerHTML=top+h+(imei.length===15?`<div style="margin-top:4px">${imeiInfoBtn(imei)}</div>`:'');
+}
+function imeiRe(p){if($('#'+p+'imei')&&val(p+'imei'))imeiSmart(p)}
+function imeiField(p,label,req,v,ctx){return`<div class="fg" style="margin-top:10px"><label class="f ${req?'req':''}">${label}</label><div class="ig"><input class="inp mono" id="${p}imei" inputmode="numeric" value="${esc(v||'')}" oninput="if(cleanImei(this.value).length===15)imeiSmart('${p}','${ctx||''}')" onchange="imeiSmart('${p}','${ctx||''}')"><button type="button" class="btn sec scbtn" title="مسح الباركود" onclick="scanOpen('مسح IMEI','single',im=>{$('#${p}imei').value=im;imeiSmart('${p}','${ctx||''}')})">${ic('scan')}</button></div><div id="${p}chk"></div></div>`}
+// مقارنة قبل الحفظ: تعيد وعداً بالقرار
+function tacGuard(imei,brand,model){return new Promise(res=>{const f=tacLookupSync(imei),c=tacCompare(f,brand,model);
+ if(c!=='brand')return res({ok:true,mismatch:false});
+ ask(`تحذير: رقم IMEI يخص ${f.brand} ${f.model} وليس ${brand} ${model}. قد يكون الجهاز مقلّداً أو رقمه معدّلاً. هل تريد المتابعة رغم ذلك؟ (سيُعلَّم الجهاز بعلامة تحذير)`,()=>res({ok:true,mismatch:true}));
+ const no=document.querySelector('#confirmBox .btn.sec');const h=()=>{no.removeEventListener('click',h);res({ok:false})};no.addEventListener('click',h)})}
+// إدخال دفعات المورد
+function parseImeiLines(txt){return String(txt||'').split('\n').map(l=>{const n=(normDigits(l).match(/\d{14,17}/g)||[]).map(cleanImei);return n.length?{imei:n[0],imei2:n[1]||''}:null}).filter(Boolean)}
+async function imeisSmart(){
+ const L=parseImeiLines(val('d_imeis')),box=$('#d_chk');$('#d_cnt').textContent=L.length||1;if(!box)return;
+ if(!L.length){box.innerHTML='';return}
+ await TAC.load();const fs=L.map(x=>tacLookupSync(x.imei)),known=fs.filter(Boolean);
+ const fams=[...new Set(known.map(f=>FAM(f.brand)+'|'+normModel(f.model)))];
+ const bEl=$('#d_brand'),mEl=$('#d_model');let h='';
+ if(known.length&&!bEl.value.trim()&&!mEl.value.trim()){bEl.value=known[0].brand;mEl.value=known[0].model;flash(bEl);flash(mEl);h+=`<div class="alert o cx">${ic('zap')}<span class=at>تم التعرّف: <b>${fName(known[0])}</b></span></div>`}
+ else if(known.length){const c=tacCompare(known[0],bEl.value,mEl.value);h+=tacAlert(known[0],c)}
+ if(fams.length>1)h+=`<div class="alert w cx">${ic('alert')}<span class=at>الأرقام تخص <b>${fams.length}</b> موديلات مختلفة. أدخل كل موديل في دفعة منفصلة.</span></div>`;
+ const bad=L.filter(x=>!luhn(x.imei)).length;if(bad)h+=`<div class="alert w cx">${ic('alert')}<span class=at>${bad} رقم غير صحيح حسابياً</span></div>`;
+ box.innerHTML=h}
+
+/* ---------- الماسح بالكاميرا ---------- */
+const SC={stream:null,det:null,mode:'single',cb:null,items:[],run:false,busy:false,tm:0,fmt:null};
+function extractImeis(raw){const s=normDigits(raw),out=[];(s.match(/\d{15,17}/g)||[]).forEach(m=>{for(let i=0;i+15<=m.length;i++){const c=m.slice(i,i+15);if(luhn(c)){out.push(c);break}}});return[...new Set(out)]}
+function beep(ok=true){try{const a=SC.ac||(SC.ac=new (window.AudioContext||window.webkitAudioContext)());const o=a.createOscillator(),g=a.createGain();o.frequency.value=ok?1250:330;o.connect(g);g.connect(a.destination);g.gain.setValueAtTime(.18,a.currentTime);g.gain.exponentialRampToValueAtTime(.001,a.currentTime+.14);o.start();o.stop(a.currentTime+.15)}catch(e){}try{navigator.vibrate&&navigator.vibrate(ok?50:[40,40,40])}catch(e){}}
+async function scanOpen(title,mode,cb,opts){
+ SC.mode=mode;SC.cb=cb;SC.items=[];SC.opts=opts||{};
+ $('#scTitle').textContent=title;$('#scanner').classList.remove('hidden','nocam');$('#scMan').value='';renderScan();
+ $('#scDone').style.display=mode==='single'?'none':'';
+ if(!('BarcodeDetector' in window)){$('#scMsg').innerHTML=`${ic('alert')} هذا المتصفح لا يدعم قراءة الباركود بالكاميرا. استخدم Chrome على أندرويد، أو اكتب الرقم في الخانة بالأسفل.`;$('#scV').style.display='none';$('#scanner').classList.add('nocam');return}
+ $('#scV').style.display='';$('#scMsg').textContent='وجّه الكاميرا نحو باركود IMEI على الكرتونة أو في إعدادات الجهاز';
+ try{if(!SC.fmt){const sup=await BarcodeDetector.getSupportedFormats();SC.fmt=sup.filter(f=>['code_128','code_39','code_93','ean_13','itf','qr_code','data_matrix','pdf417'].includes(f))}
+  SC.det=new BarcodeDetector(SC.fmt.length?{formats:SC.fmt}:undefined)}catch(e){SC.det=new BarcodeDetector()}
+ try{SC.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false})}
+ catch(e){$('#scMsg').innerHTML=`${ic('alert')} تعذّر تشغيل الكاميرا. اسمح للتطبيق باستخدامها من إعدادات المتصفح، أو اكتب الرقم بالأسفل.`;$('#scV').style.display='none';$('#scanner').classList.add('nocam');return}
+ const v=$('#scV');v.srcObject=SC.stream;try{await v.play()}catch(e){}
+ try{const tr=SC.stream.getVideoTracks()[0],cap=tr.getCapabilities&&tr.getCapabilities();if(cap&&cap.focusMode&&cap.focusMode.includes('continuous'))tr.applyConstraints({advanced:[{focusMode:'continuous'}]})}catch(e){}
+ SC.run=true;scanLoop()}
+async function scanLoop(){if(!SC.run)return;const v=$('#scV');
+ if(v.readyState>=2&&!SC.busy){SC.busy=true;try{const codes=await SC.det.detect(v);for(const c of codes)scanHandle(c.rawValue)}catch(e){}SC.busy=false}
+ SC.tm=setTimeout(scanLoop,150)}
+function scanHandle(raw){
+ const ims=extractImeis(raw);if(!ims.length)return;
+ if(SC.mode==='single'){beep();const cb=SC.cb;scanClose();cb&&cb(ims[0]);return}
+ if(SC.mode==='cont'){ims.forEach(im=>{if(SC.items.some(x=>x.imei===im))return;const r=SC.cb(im)||{};SC.items.unshift({imei:im,t:Date.now(),msg:r.msg||'',ok:r.ok!==false});beep(r.ok!==false)});renderScan();return}
+ // batch: pairs IMEI1/IMEI2 of the same box
+ let added=false;
+ if(ims.length>=2&&!SC.items.some(x=>ims.includes(x.imei)||ims.includes(x.imei2))){SC.items.push({imei:ims[0],imei2:ims[1],t:Date.now()});added=true}
+ else ims.forEach(im=>{if(SC.items.some(x=>x.imei===im||x.imei2===im))return;const last=SC.items[SC.items.length-1];
+  if(last&&!last.imei2&&Date.now()-last.t<4000&&tacOf(last.imei)===tacOf(im))last.imei2=im;else SC.items.push({imei:im,t:Date.now()});added=true});
+ if(added){beep();renderScan()}}
+function scanManual(){const ims=extractImeis(val('scMan'));if(!ims.length){beep(false);return toast('رقم IMEI غير صحيح (15 رقماً)','err')}$('#scMan').value='';scanHandle(ims.join(' '))}
+function renderScan(){const el=$('#scList');if(!el)return;
+ if(SC.mode==='single'){el.innerHTML='';return}
+ const n=SC.items.length;$('#scCount').textContent=n?n+(SC.mode==='batch'?' جهاز':' مسح'):'';
+ el.innerHTML=SC.items.slice(0,SC.mode==='batch'?50:6).map((x,i)=>{const f=tacLookupSync(x.imei);
+  return`<div class="sc-it ${x.ok===false?'bad':''}"><div style="min-width:0;flex:1"><div class="mono">${x.imei}${x.imei2?' <span class=muted>/ '+x.imei2+'</span>':''}</div><div class="small">${x.msg?esc(x.msg):f?fName(f):'<span class=muted>موديل غير معروف</span>'}</div></div>${SC.mode==='batch'?`<button class="xbtn" onclick="SC.items.splice(${i},1);renderScan()">${ic('x')}</button>`:''}</div>`}).join('')}
+function scanDone(){const items=SC.items.slice(),cb=SC.cb,mode=SC.mode;scanClose();if(mode==='batch'&&cb)cb(items)}
+function scanClose(){SC.run=false;clearTimeout(SC.tm);try{SC.stream&&SC.stream.getTracks().forEach(t=>t.stop())}catch(e){}SC.stream=null;$('#scanner').classList.add('hidden');if(cur==='count')render()}
+
+/* ---------- جرد الأجهزة بالمسح ---------- */
+function vCount(){
+ const S=DB.countSession,stock=DB.devices.filter(d=>d.status==='in_stock');
+ _after=null;
+ if(!S)return`<div class="page-head"><h2>${ic('scan')}جرد الأجهزة</h2></div>
+  <div class="card"><div class="hero"><div><small>أجهزة في المخزن حسب النظام</small><b>${stock.length} جهاز</b></div><div style="text-align:left"><small>القيمة بالتكلفة</small><b style="font-size:16px">${money(sum(stock,d=>d.cost))}</b></div></div>
+  <p class="small muted" style="margin-top:0">امسح باركود كل جهاز موجود فعلياً على الرف أو في الدرج. في النهاية يعرض النظام الأجهزة الناقصة (موجودة في النظام ولم تُمسح) والأجهزة الزائدة (مُسحت وغير مسجلة في المخزن).</p>
+  <button class="btn ok block" onclick="DB.countSession={start:nowISO(),sc:[]};save();render();countScan()">${ic('scan')}بدء جرد جديد</button></div>
+  ${(DB.counts||[]).length?`<div class="card"><h3>${ic('list')}عمليات الجرد السابقة</h3>${DB.counts.slice().reverse().slice(0,10).map(c=>`<div class="mrow"><div class="av ${c.missing.length?'r':'g'}">${ic(c.missing.length?'alert':'check')}</div><div class="row-main"><b>${fdt(c.date)}</b><div class="small muted">${c.matched} من ${c.total} موجود${c.extra.length?' · '+c.extra.length+' زائد':''}</div></div><div class="row-side"><b class="${c.missing.length?'dn':'up'}">${c.missing.length?'ناقص '+c.missing.length:'مكتمل'}</b></div></div>`).join('')}</div>`:''}`;
+ const set=new Set(S.sc),isIn=d=>set.has(d.imei)||(d.imei2&&set.has(d.imei2));
+ const matched=stock.filter(isIn),missing=stock.filter(d=>!isIn(d)),known=new Set(stock.flatMap(d=>[d.imei,d.imei2].filter(Boolean)));
+ const extra=S.sc.filter(im=>!known.has(im)),pct=stock.length?Math.round(matched.length/stock.length*100):0;
+ F.cnt=F.cnt||'missing';
+ const rowD=d=>`<div class="row" onclick="devDetail('${d.id}')">${devAv(d)}<div class="row-main"><b>${devLabel(d)}</b><div class="small muted mono">${esc(d.imei||'بدون IMEI')}</div></div><div class="row-side"><b>${money(d.cost)}</b></div></div>`;
+ const rowX=im=>{const h=imeiHistory(im),d=h.devs[0],f=tacLookupSync(im);return`<div class="row" onclick="F.imq='${im}';go('imei');setTimeout(imeiLookup,50)"><div class="av r">${ic('alert')}</div><div class="row-main"><b class="mono">${im}</b><div class="small muted">${d?(d.status==='sold'?'مسجّل كمباع '+fdate(d.soldAt):'حالته: '+d.status):'غير مسجّل في النظام'}${f?' · '+fName(f):''}</div></div></div>`};
+ return`<div class="page-head"><h2>${ic('scan')}جرد الأجهزة</h2><span class="small muted">بدأ ${fdt(S.start)}</span></div>
+ <div class="card"><div style="display:flex;justify-content:space-between;align-items:baseline"><b style="font-size:26px">${matched.length} <span class="muted" style="font-size:15px">من ${stock.length} جهاز</span></b><span class="badge ${pct===100?'b-new':'b-p'}">${pct}%</span></div>
+  <div style="height:10px;border-radius:6px;background:#eef1f4;margin:10px 0 14px;overflow:hidden"><div style="height:100%;width:${pct}%;background:linear-gradient(90deg,#136a7c,#13925a);border-radius:6px"></div></div>
+  <div class="btns"><button class="btn ok" style="flex:1" onclick="countScan()">${ic('scan')}متابعة المسح</button><button class="btn sec" onclick="countFinish()">${ic('check')}إنهاء وحفظ</button></div></div>
+ <div class="tabs"><span class="tab ${F.cnt==='missing'?'on':''}" onclick="F.cnt='missing';render()">ناقص (${missing.length})</span><span class="tab ${F.cnt==='extra'?'on':''}" onclick="F.cnt='extra';render()">زائد (${extra.length})</span><span class="tab ${F.cnt==='ok'?'on':''}" onclick="F.cnt='ok';render()">موجود (${matched.length})</span></div>
+ <div class="card"><div class="list">${F.cnt==='missing'?(missing.map(rowD).join('')||'<div class="empty">لا يوجد ناقص</div>'):F.cnt==='extra'?(extra.map(rowX).join('')||'<div class="empty">لا يوجد زائد</div>'):(matched.map(rowD).join('')||'<div class="empty">لم يُمسح شيء بعد</div>')}</div>
+ ${F.cnt==='missing'&&missing.length?`<div class="small muted" style="margin-top:10px">الناقص قد يكون: مباعاً ولم يُسجَّل، أو معروضاً في مكان آخر، أو مفقوداً. اضغط على الجهاز لتفاصيله.</div>`:''}</div>
+ <button class="btn sec block" onclick="ask('إلغاء الجرد الحالي بدون حفظ؟',()=>{DB.countSession=null;save();render()})">إلغاء الجرد</button>`}
+function countScan(){scanOpen('جرد الأجهزة','cont',im=>{const S=DB.countSession;if(!S)return{ok:false};
+ const d=DB.devices.find(x=>x.status==='in_stock'&&(x.imei===im||x.imei2===im));
+ if(!S.sc.includes(im)){S.sc.push(im);if(d&&d.imei2){const o=d.imei===im?d.imei2:d.imei;if(!S.sc.includes(o))S.sc.push(o)}save()}
+ return d?{ok:true,msg:'✓ '+devName(d)}:{ok:false,msg:'غير موجود في المخزن'}})}
+function countFinish(){const S=DB.countSession;if(!S)return;const stock=DB.devices.filter(d=>d.status==='in_stock'),set=new Set(S.sc),isIn=d=>set.has(d.imei)||(d.imei2&&set.has(d.imei2));
+ const known=new Set(stock.flatMap(d=>[d.imei,d.imei2].filter(Boolean)));
+ const r={date:nowISO(),start:S.start,total:stock.length,matched:stock.filter(isIn).length,missing:stock.filter(d=>!isIn(d)).map(d=>d.id),extra:S.sc.filter(im=>!known.has(im))};
+ DB.counts=DB.counts||[];DB.counts.push(r);DB.countSession=null;save();render();
+ const txt=`*${DB.settings.shopName}* — نتيجة جرد الأجهزة ${fdt(r.date)}\n\n✓ موجود: ${r.matched} من ${r.total}\n✗ ناقص: ${r.missing.length}\n${r.missing.slice(0,25).map(id=>{const d=devById(id);return d?'  • '+devName(d)+' — '+(d.imei||''):''}).filter(Boolean).join('\n')}${r.extra.length?`\n⚠ زائد (غير مسجّل): ${r.extra.length}\n`+r.extra.slice(0,15).map(x=>'  • '+x).join('\n'):''}`;
+ window._cntTxt=txt;modal('نتيجة الجرد',`<div class="hero"><div><small>موجود</small><b>${r.matched} من ${r.total}</b></div><div style="text-align:left"><small>ناقص</small><b style="font-size:20px">${r.missing.length}</b></div></div>${r.missing.length?`<div class="alert e cx">${ic('alert')}<span class=at>قيمة الناقص بالتكلفة: <b>${money(sum(r.missing.map(devById).filter(Boolean),d=>d.cost))}</b></span></div>`:`<div class="alert o cx">${ic('check')}<span class=at>المخزن مطابق تماماً</span></div>`}
+ <div class="btns"><button class="btn ok" onclick="openWA('',window._cntTxt)">${ic('msg')}مشاركة النتيجة</button><button class="btn sec" onclick="closeModal()">إغلاق</button></div>`)}
+
 /* ============ بيانات تجريبية ============ */
 function loadDemo(){
  const keep={...DB.settings};
@@ -1496,6 +1653,7 @@ window.addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(h&&h
  window.addEventListener('online',()=>cloudSync());setInterval(()=>cloudSync(),30*60*1000);setTimeout(()=>cloudSync(),5000);
  try{if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
  if(DB.settings.pin){$('#lockName').textContent=DB.settings.shopName;$('#lock').classList.remove('hidden');setTimeout(()=>$('#lockPin').focus(),100)}
+ setTimeout(()=>TAC.load(),2500);
  const h=location.hash.slice(1);go(VIEWS[h]?h:'dashboard');if(!DB.settings.pin)nagOnStart()})();
 </script>
 </body>
