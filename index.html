@@ -561,12 +561,17 @@ function vPOS(){
  return `<div class="page-head"><h2>${ic('cart')}نقطة البيع</h2>${cart.items.length||cart.tradeIn?'<button class="btn sm sec" onclick="ask(\'تفريغ الفاتورة الحالية؟\',()=>{cart=newCart();render()})">فاتورة جديدة</button>':''}</div>
  <div class="grid2">
   <div class="card"><h3>${ic('plus')}إضافة صنف</h3>
-   <div class="ig"><div class="search" style="flex:1"><input id="posQ" class="inp" placeholder="الموديل أو IMEI أو اسم الإكسسوار..." oninput="posSearch()"></div><button class="btn warn scbtn" title="مسح للبيع" onclick="scanOpen('مسح الأجهزة للبيع','cont',im=>{const d=DB.devices.find(x=>x.status==='in_stock'&&(x.imei===im||x.imei2===im));if(!d)return{ok:false,msg:'غير موجود في المخزن'};if(cart.items.some(i=>i.refId===d.id))return{ok:true,msg:'مضاف مسبقاً: '+devName(d)};addDev(d.id);return{ok:true,msg:'أُضيف: '+devName(d)}})">${ic('scan')}</button></div>
-   <div class="small muted" style="margin:8px 0 12px;display:flex;gap:6px;align-items:center">${ic('scan')}قارئ الباركود: إدخال IMEI كامل يضيف الجهاز مباشرة.</div>
+   <div class="ig"><div class="search" style="flex:1"><input id="posQ" class="inp" placeholder="الموديل أو IMEI أو اسم الإكسسوار..." oninput="posSearch()"></div><button class="btn warn scbtn" title="مسح للبيع" onclick="scanOpen('مسح للبيع','cont',posScanDev,{raw:posScanAcc})">${ic('scan')}</button></div>
+   <div class="small muted" style="margin:8px 0 12px;display:flex;gap:6px;align-items:center">${ic('scan')}قارئ الباركود: إدخال IMEI أو باركود إكسسوار يضيفه للفاتورة مباشرة.</div>
    <div id="posRes" class="list"></div></div>
   <div class="card" id="cartBox"></div>
  </div>`;
 }
+function posScanDev(im){const d=DB.devices.find(x=>x.status==='in_stock'&&(x.imei===im||x.imei2===im));if(!d){const a=accByBarcode(im);if(a)return posScanAcc(im);return{ok:false,msg:'غير موجود في المخزن'}}if(cart.items.some(i=>i.refId===d.id))return{ok:true,msg:'مضاف مسبقاً: '+devName(d)};addDev(d.id);return{ok:true,msg:'أُضيف: '+devName(d)}}
+function accByBarcode(code){code=normDigits(String(code||'')).trim();return code?DB.accessories.find(a=>a.barcode&&normDigits(a.barcode).trim()===code):null}
+function posScanAcc(code){const a=accByBarcode(code);if(!a)return{ok:false,msg:'باركود غير معرّف: '+code+' — عرّفه من شاشة الإكسسوارات'};
+ const inCart=(cart.items.find(i=>i.refId===a.id)||{}).qty||0;if(num(a.qty)<=inCart)return{ok:false,msg:a.name+': الكمية المتوفرة '+a.qty+' فقط'};
+ addAcc(a.id);return{ok:true,msg:'أُضيف: '+a.name+' (×'+(inCart+1)+')'}}
 function posSearch(){
  const raw=$('#posQ').value.trim(),q=normDigits(raw).toLowerCase(),qi=cleanImei(raw);
  const inCart=new Set(cart.items.filter(i=>i.type==='device').map(i=>i.refId));
@@ -574,6 +579,7 @@ function posSearch(){
  let accs=DB.accessories.filter(a=>num(a.qty)>0);
  if(q){
   if(qi.length===15){const d=devs.find(x=>x.imei===qi||x.imei2===qi);if(d){addDev(d.id);$('#posQ').value='';return}}
+  {const a=accByBarcode(raw);if(a&&num(a.qty)>0){addAcc(a.id);$('#posQ').value='';posSearch();return}}
   devs=devs.filter(d=>(devName(d)+' '+d.imei+' '+d.imei2).toLowerCase().includes(q));
   accs=accs.filter(a=>(a.name+' '+(a.category||'')+' '+(a.compat||'')+' '+(a.barcode||'')).toLowerCase().includes(q));
  }else{devs=devs.slice(-8).reverse();accs=accs.slice(0,6)}
@@ -1255,22 +1261,24 @@ function accForm(id){const a=id?accById(id):{kind:'acc',minQty:3};
   <div><label class="f">تكلفة الوحدة</label><input class="inp" id="a_cost" inputmode="numeric" value="${num(a.cost)||''}"></div>
   <div><label class="f req">سعر البيع</label><input class="inp" id="a_price" inputmode="numeric" value="${num(a.price)||''}"></div>
   <div><label class="f">حد التنبيه</label><input class="inp" id="a_min" type="number" min="0" value="${num(a.minQty)}"></div>
-  <div><label class="f">باركود</label><input class="inp mono" id="a_bar" value="${esc(a.barcode)}"></div>
+  <div><label class="f">باركود</label><div class="ig"><input class="inp mono" id="a_bar" value="${esc(a.barcode)}"><button type="button" class="btn sec scbtn" title="مسح الباركود" onclick="scanOpen('مسح باركود الصنف','single',c=>{$('#a_bar').value=c},{raw:true,rawOnly:true})">${ic('scan')}</button></div></div>
 
  </div>${id?'':supPayFields('a_','','تكلفة الكمية كاملة')}<datalist id="accCats">${ACC_CATS.map(x=>`<option value="${x}">`).join('')}</datalist>
  <button class="btn block" style="margin-top:12px" onclick="saveAcc('${id||''}')">حفظ</button>`)}
 function saveAcc(id){const o={name:val('a_name'),kind:val('a_kind'),category:val('a_cat'),compat:val('a_compat'),cost:num(val('a_cost')),price:num(val('a_price')),minQty:num(val('a_min')),barcode:val('a_bar')};
  if(!o.name)return toast('اسم الصنف مطلوب','err');
+ if(o.barcode){const dup=accByBarcode(o.barcode);if(dup&&dup.id!==id)return toast('هذا الباركود مستخدم للصنف: '+dup.name,'err')}
  if(id){Object.assign(accById(id),o)}else{o.id=uid();o.qty=Math.max(0,Math.floor(num(val('a_qty'))));o.createdAt=nowISO();DB.accessories.push(o);
   if(o.qty&&o.cost){const sp=readSupPay('a_',o.qty*o.cost);if(!sp){DB.accessories.pop();return}recordPurchase({type:'stock',desc:o.qty+' × '+o.name,amount:o.qty*o.cost},sp)}}
  save();closeModal();render();toast('تم الحفظ','ok')}
 function accDetail(id){const a=accById(id);
  const sold=DB.sales.filter(s=>!s.returned).reduce((x,s)=>x+sum(s.items.filter(i=>i.refId===id),i=>i.qty),0);
  const used=DB.repairs.reduce((x,r)=>x+sum((r.parts||[]).filter(p=>p.accId===id),p=>p.qty),0);
- modal(a.name,`<dl class="kv"><dt>الكمية</dt><dd>${a.qty}</dd><dt>التكلفة</dt><dd>${money(a.cost)}</dd><dt>سعر البيع</dt><dd>${money(a.price)}</dd><dt>ربح الوحدة</dt><dd style="color:var(--ok)">${money(a.price-a.cost)}</dd><dt>مُباع</dt><dd>${sold}</dd><dt>استُخدم في الصيانة</dt><dd>${used}</dd></dl>
+ modal(a.name,`<dl class="kv"><dt>الكمية</dt><dd>${a.qty}</dd><dt>التكلفة</dt><dd>${money(a.cost)}</dd><dt>سعر البيع</dt><dd>${money(a.price)}</dd><dt>ربح الوحدة</dt><dd style="color:var(--ok)">${money(a.price-a.cost)}</dd><dt>الباركود</dt><dd class="mono">${a.barcode?esc(a.barcode):'<span class=muted>غير معرّف</span>'} <button class="btn sm sec" style="height:28px" onclick="scanOpen('ربط باركود: '+accById('${id}').name,'single',c=>linkBarcode('${id}',c),{raw:true,rawOnly:true})">${ic('scan')}${a.barcode?'تغيير':'ربط'}</button></dd><dt>مُباع</dt><dd>${sold}</dd><dt>استُخدم في الصيانة</dt><dd>${used}</dd></dl>
  <div class="preview" style="margin-top:12px"><h3><i class=ic-inbox></i> إضافة كمية (شراء)</h3><div class="form-grid"><div><label class="f">الكمية</label><input class="inp" id="rs_q" type="number" min="1"></div><div><label class="f">تكلفة الوحدة</label><input class="inp" id="rs_c" inputmode="numeric" value="${num(a.cost)||''}"></div></div>${supPayFields('rs_',(DB.purchases.filter(p=>p.type==='stock'&&p.desc&&p.desc.endsWith(a.name)&&p.sellerName).pop()||{}).sellerName,'تكلفة الكمية كاملة')}<button class="btn block" style="margin-top:8px" onclick="restock('${id}')">إضافة للمخزن</button></div>
  <div class="preview"><h3><i class=ic-list></i> جرد (تصحيح الكمية الفعلية)</h3><div style="display:flex;gap:8px"><input class="inp" id="adj_q" type="number" min="0" value="${a.qty}"><button class="btn sec" onclick="adjustQty('${id}')">تحديث</button></div></div>
  <div class="btns"><button class="btn" onclick="accForm('${id}')"><i class=ic-edit></i> تعديل</button>${sold||used?'':`<button class="btn err" onclick="ask('حذف الصنف؟',()=>{DB.accessories=DB.accessories.filter(x=>x.id!=='${id}');save();closeModal();render()})">حذف</button>`}</div>`)}
+function linkBarcode(id,c){const dup=accByBarcode(c);if(dup&&dup.id!==id)return toast('الباركود مستخدم للصنف: '+dup.name,'err');accById(id).barcode=c;save();accDetail(id);render();accDetail(id);toast('تم ربط الباركود ✓','ok')}
 function restock(id){const a=accById(id),q=Math.floor(num(val('rs_q'))),c=num(val('rs_c'));if(q<=0)return toast('أدخل الكمية','err');
  const sp=readSupPay('rs_',q*c);if(!sp)return;
  const oldQ=Math.max(0,num(a.qty));a.cost=oldQ+q?Math.round((oldQ*num(a.cost)+q*c)/(oldQ+q)):c;a.qty=num(a.qty)+q;
@@ -1770,11 +1778,11 @@ function extractImeis(raw){const s=normDigits(raw),out=[];(s.match(/\d{15,17}/g)
 function beep(ok=true){try{const a=SC.ac||(SC.ac=new (window.AudioContext||window.webkitAudioContext)());const o=a.createOscillator(),g=a.createGain();o.frequency.value=ok?1250:330;o.connect(g);g.connect(a.destination);g.gain.setValueAtTime(.18,a.currentTime);g.gain.exponentialRampToValueAtTime(.001,a.currentTime+.14);o.start();o.stop(a.currentTime+.15)}catch(e){}try{navigator.vibrate&&navigator.vibrate(ok?50:[40,40,40])}catch(e){}}
 async function scanOpen(title,mode,cb,opts){
  SC.mode=mode;SC.cb=cb;SC.items=[];SC.opts=opts||{};
- $('#scTitle').textContent=title;$('#scanner').classList.remove('hidden','nocam');$('#scMan').value='';renderScan();
+ $('#scTitle').textContent=title;$('#scanner').classList.remove('hidden','nocam');$('#scMan').value='';$('#scMan').placeholder=SC.opts.rawOnly?'أو اكتب رقم الباركود يدوياً':SC.opts.raw?'أو اكتب IMEI أو باركود الصنف':'أو اكتب رقم IMEI يدوياً';SC.lastRaw='';renderScan();
  $('#scDone').style.display=mode==='single'?'none':'';
  if(!('BarcodeDetector' in window)){$('#scMsg').innerHTML=`${ic('alert')} هذا المتصفح لا يدعم قراءة الباركود بالكاميرا. استخدم Chrome على أندرويد، أو اكتب الرقم في الخانة بالأسفل.`;$('#scV').style.display='none';$('#scanner').classList.add('nocam');return}
- $('#scV').style.display='';$('#scMsg').textContent='وجّه الكاميرا نحو باركود IMEI على الكرتونة أو في إعدادات الجهاز';
- try{if(!SC.fmt){const sup=await BarcodeDetector.getSupportedFormats();SC.fmt=sup.filter(f=>['code_128','code_39','code_93','ean_13','itf','qr_code','data_matrix','pdf417'].includes(f))}
+ $('#scV').style.display='';$('#scMsg').textContent=SC.opts.rawOnly?'وجّه الكاميرا نحو باركود الصنف':SC.opts.raw?'امسح باركود IMEI للأجهزة أو باركود الإكسسوارات':'وجّه الكاميرا نحو باركود IMEI على الكرتونة أو في إعدادات الجهاز';
+ try{if(!SC.fmt){const sup=await BarcodeDetector.getSupportedFormats();SC.fmt=sup.filter(f=>['code_128','code_39','code_93','ean_13','ean_8','upc_a','upc_e','itf','codabar','qr_code','data_matrix','pdf417'].includes(f))}
   SC.det=new BarcodeDetector(SC.fmt.length?{formats:SC.fmt}:undefined)}catch(e){SC.det=new BarcodeDetector()}
  try{SC.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false})}
  catch(e){$('#scMsg').innerHTML=`${ic('alert')} تعذّر تشغيل الكاميرا. اسمح للتطبيق باستخدامها من إعدادات المتصفح، أو اكتب الرقم بالأسفل.`;$('#scV').style.display='none';$('#scanner').classList.add('nocam');return}
@@ -1784,8 +1792,12 @@ async function scanOpen(title,mode,cb,opts){
 async function scanLoop(){if(!SC.run)return;const v=$('#scV');
  if(v.readyState>=2&&!SC.busy){SC.busy=true;try{const codes=await SC.det.detect(v);for(const c of codes)scanHandle(c.rawValue)}catch(e){}SC.busy=false}
  SC.tm=setTimeout(scanLoop,150)}
+function scanRaw(raw){const code=normDigits(String(raw||'')).trim();if(!code)return;
+ if(SC.lastRaw===code&&Date.now()-SC.lastRawT<1600)return;SC.lastRaw=code;SC.lastRawT=Date.now();
+ if(SC.mode==='single'){beep();const cb=SC.cb;scanClose();cb&&cb(code);return}
+ const r=SC.opts.raw(code)||{};SC.items.unshift({imei:code,t:Date.now(),msg:r.msg||'',ok:r.ok!==false,raw:true});beep(r.ok!==false);renderScan()}
 function scanHandle(raw){
- const ims=extractImeis(raw);if(!ims.length)return;
+ const ims=SC.opts&&SC.opts.rawOnly?[]:extractImeis(raw);if(!ims.length){if(SC.opts&&SC.opts.raw)scanRaw(raw);return}
  if(SC.mode==='single'){beep();const cb=SC.cb;scanClose();cb&&cb(ims[0]);return}
  if(SC.mode==='cont'){ims.forEach(im=>{if(SC.items.some(x=>x.imei===im))return;const r=SC.cb(im)||{};SC.items.unshift({imei:im,t:Date.now(),msg:r.msg||'',ok:r.ok!==false});beep(r.ok!==false)});renderScan();return}
  // batch: pairs IMEI1/IMEI2 of the same box
@@ -1794,7 +1806,7 @@ function scanHandle(raw){
  else ims.forEach(im=>{if(SC.items.some(x=>x.imei===im||x.imei2===im))return;const last=SC.items[SC.items.length-1];
   if(last&&!last.imei2&&Date.now()-last.t<4000&&tacOf(last.imei)===tacOf(im))last.imei2=im;else SC.items.push({imei:im,t:Date.now()});added=true});
  if(added){beep();renderScan()}}
-function scanManual(){const ims=extractImeis(val('scMan'));if(!ims.length){beep(false);return toast('رقم IMEI غير صحيح (15 رقماً)','err')}$('#scMan').value='';scanHandle(ims.join(' '))}
+function scanManual(){const v=val('scMan'),ims=SC.opts&&SC.opts.rawOnly?[]:extractImeis(v);if(!ims.length){if(SC.opts&&SC.opts.raw&&v){$('#scMan').value='';SC.lastRaw='';return scanRaw(v)}beep(false);return toast('رقم IMEI غير صحيح (15 رقماً)','err')}$('#scMan').value='';scanHandle(ims.join(' '))}
 function renderScan(){const el=$('#scList');if(!el)return;
  if(SC.mode==='single'){el.innerHTML='';return}
  const n=SC.items.length;$('#scCount').textContent=n?n+(SC.mode==='batch'?' جهاز':' مسح'):'';
