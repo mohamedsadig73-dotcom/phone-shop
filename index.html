@@ -368,7 +368,7 @@ const normDigits=s=>String(s??'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.i
 const num=v=>{const n=parseFloat(normDigits(v).replace(/[,٬\s]/g,''));return isNaN(n)?0:n};
 const money=n=>{const v=Math.round(num(n));return '\u2066'+(v<0?'-':'')+Math.abs(v).toLocaleString('en-US')+'\u2069 ج.س'};
 const ic=n=>`<i class=ic-${n}></i>`;
-const nowISO=()=>new Date().toISOString();
+let nowISO=()=>new Date().toISOString();
 const pad=n=>String(n).padStart(2,'0');
 const dayKey=d=>{const x=new Date(d);return x.getFullYear()+'-'+pad(x.getMonth()+1)+'-'+pad(x.getDate())};
 const fdate=d=>{if(!d)return'';const x=new Date(d);return pad(x.getDate())+'/'+pad(x.getMonth()+1)+'/'+x.getFullYear()};
@@ -516,7 +516,7 @@ function vDashboard(){
  {const nd=DB.devices.filter(d=>d.status==='defective').length;if(nd&&can('returns'))al.push(`<div class="alert w">${ic('badge')} ${nd} جهاز معيب عاد بالضمان ينتظر قراراً (إصلاح، إرجاع للمورد، أو شطب). <button class="btn sm sec" onclick="F.wr='def';go('warranty')">عرض</button></div>`)}
  {const Pq=payablesSummary();if(Pq.overdue.length&&can('suppliers'))al.push(`<div class="alert w">${ic('truck')} ${Pq.overdue.length} فاتورة شراء متأخرة السداد للموردين (${money(Pq.overdueTotal)}). <button class="btn sm sec" onclick="go('suppliers')">عرض</button></div>`)}
  {const D=debtSummary();if(D.overdue.length&&can('collect'))al.push(`<div class="alert e">${ic('notebook')} ${new Set(D.overdue.map(s=>s.customerId)).size} زبون متأخر في سداد ${money(D.overdueTotal)}. <button class="btn sm err" onclick="F.debt={t:'late',q:''};go('debts')">عرض</button></div>`)}
- if(S.demo)al.push(`<div class="alert w"><i class=ic-flask></i> هذه بيانات تجريبية للتعرّف على النظام، ولا تُرفع للسحابة. امسحها قبل بدء العمل الفعلي. <button class="btn sm sec" onclick="ask('مسح البيانات التجريبية والبدء من جديد؟',async()=>{await takeSnap('قبل مسح البيانات التجريبية');clearAll()})">مسح والبدء</button></div>`);
+ if(S.demo)al.push(`<div class="alert w"><i class=ic-flask></i> هذه بيانات تجريبية للتعرّف على النظام، ولا تُرفع للسحابة.${usersOn()?' رموز الدخول: عثمان (المالك) 1111 · حسن (بائع) 2222 · إبراهيم (فني) 3333.':''} امسحها قبل بدء العمل الفعلي. <button class="btn sm sec" onclick="ask('مسح البيانات التجريبية والبدء من جديد؟',async()=>{await takeSnap('قبل مسح البيانات التجريبية');clearAll()})">مسح والبدء</button></div>`);
  else if(can('settings'))al.push(...backupAlerts());
  const low=DB.accessories.filter(a=>num(a.qty)<=num(a.minQty));
  if(low.length)al.push(`<div class="alert w"><i class=ic-package></i> ${low.length} صنف وصل الحد الأدنى: ${low.slice(0,4).map(a=>esc(a.name)+' ('+a.qty+')').join('، ')}${low.length>4?'...':''} <button class="btn sm sec" onclick="F.acc={q:'',k:'low'};go('acc')">عرض</button></div>`);
@@ -774,7 +774,7 @@ function showLock(){const L=$('#lock'),us=(DB.users||[]).filter(u=>u.active!==fa
  L.innerHTML=`<div class="lk"><i class=ic-lock></i></div><div style="font-weight:700;font-size:19px">${esc(DB.settings.shopName)}</div>
  ${us.length?`<div class="lusers">${us.map(u=>`<button class="lu ${window._lu===u.id?'on':''}" onclick="window._lu='${u.id}';document.querySelectorAll('.lu').forEach(b=>b.classList.remove('on'));this.classList.add('on');$('#lockPin').focus()"><span>${esc(u.name.trim().charAt(0))}</span>${esc(u.name)}<small>${u.role==='owner'?'المالك':'موظف'}</small></button>`).join('')}</div>`:''}
  <input id="lockPin" class="inp" type="password" inputmode="numeric" placeholder="الرمز السري" onkeyup="if(event.key==='Enter')unlock()"><button class="btn warn" style="min-width:160px" onclick="unlock()">دخول</button>
- <button class="lforgot" onclick="forgotPin()">نسيت الرمز؟</button>`;
+ <button class="lforgot" onclick="forgotPin()">نسيت الرمز؟</button>${DB.settings.demo?'<div style="font-size:13px;opacity:.8;text-align:center">بيانات تجريبية — الرموز: عثمان 1111 · حسن 2222 · إبراهيم 3333</div>':''}`;
  L.classList.remove('hidden');setTimeout(()=>$('#lockPin')&&$('#lockPin').focus(),120)}
 function unlock(){const pin=val('lockPin');
  if(usersOn()){const u=(DB.users||[]).find(x=>x.id===window._lu);if(!u){toast('اختر المستخدم أولاً','err');return}
@@ -2070,7 +2070,8 @@ function loadDemo(){
  // الإكسسوارات وقطع الغيار
  [['شاحن سامسونج 25W أصلي','acc','شواحن',30,8000,15000,5],['شاحن آيفون 20W','acc','شواحن',30,12000,22000,4],['كيبل Type-C','acc','كيابل',60,1500,4000,15],['كيبل آيفون Lightning','acc','كيابل',50,2000,5000,10],['سماعة بلوتوث','acc','سماعات',16,12000,22000,4],['سماعة سلك','acc','سماعات',35,1500,4000,10],['كفر سيليكون','acc','كفرات',80,1000,3500,20],['اسكرينة حماية زجاج','acc','اسكرينات حماية',120,700,3000,25],['باور بانك 10000mAh','acc','باور بانك',14,18000,30000,3],['ذاكرة 64GB','acc','ذواكر وفلاشات',30,6000,11000,5],
   ['شاشة Samsung A12','part','شاشات',4,45000,0,2,'Samsung A12 / A13'],['شاشة iPhone 11','part','شاشات',3,85000,0,2,'iPhone 11'],['بطارية iPhone 11','part','بطاريات',5,22000,0,2,'iPhone 11'],['منفذ شحن Type-C','part','منافذ شحن',15,3000,0,4,'أغلب أجهزة أندرويد'],['بطارية Samsung A','part','بطاريات',6,12000,0,3,'Samsung A series']]
- .forEach(([name,kind,category,qty,cost,price,minQty,compat])=>{const date=at(50,9),a={id:uid(),name,kind,category,qty,cost,price,minQty,compat:compat||'',createdAt:date};DB.accessories.push(a);
+ .forEach(([name,kind,category,qty,cost,price,minQty,compat],ix)=>{const date=at(50,9),a={id:uid(),name,kind,category,qty,cost,price,minQty,compat:compat||'',createdAt:date};
+  if(kind==='acc'){const b='629104'+String(150000+ix*37).padStart(6,'0');let t=0;for(let q=0;q<12;q++)t+=(+b[q])*(q%2?3:1);a.barcode=b+((10-t%10)%10)}DB.accessories.push(a);
   const pid=uid(),amt=qty*cost;DB.purchases.push({id:pid,no:nextNo('purchase','PU-'),date,type:'stock',desc:qty+' × '+name,amount:amt,method:'كاش'});addCash('out',amt,'كاش','stock',pid,'شراء '+qty+' × '+name,date)});
  // شراء مستعمل من زبائن
  [46,40,33,27,21,16,11,7,3,1].forEach(day=>{const m=pick(USED),c=pick(custs),date=at(day),pid=uid(),cost=rnd(m[3]*(0.9+R()*0.2));
@@ -2132,12 +2133,37 @@ function loadDemo(){
  const fresh=DB.devices.filter(d=>d.status==='in_stock'&&daysSince(d.addedAt)<=3);fresh.slice(0,2).forEach(d=>d.price=0);
  DB.blacklist.push({imei:'359876543210983',reason:'مسروق - بلاغ من صاحبه',date:at(10)},{imei:imei(),reason:'مفقود - صاحبه أبلغ المحل',date:at(4)});
  DB.suppliers.forEach(x=>{x.phone=x.phone||phone()});
+
+ // ===== بيانات الإضافات الجديدة: الضمان، الموظفون =====
+ {const bak={nowISO,printHTML,go,render,showClaim,toast,save,repDetail};let fake='';
+  nowISO=()=>fake;window.printHTML=()=>{};window.go=()=>{};window.render=()=>{};window.showClaim=()=>{};window.toast=()=>{};window.save=()=>{};window.repDetail=()=>{};
+  const cand=DB.sales.filter(x=>!x.returned&&!x.tradeIn&&x.customerId&&!saleDue(x)&&daysSince(x.date)>=6&&daysSince(x.date)<=26&&x.items.some(i=>i.type==='device'&&i.condition==='new')).sort((a,b)=>a.date<b.date?-1:1);
+  const plan=[['repair','الشاشة تطفي وتشتغل لوحدها',0],['replace','الجهاز يسخن بشدة ولا يشحن — عيب مصنعي',0],['refund','الشبكة لا تعمل نهائياً، الزبون يريد استرجاع المبلغ','defective'],['refund','الزبون غير راضٍ عن الكاميرا، الجهاز سليم','sound']];
+  plan.forEach(([act,prob,back],k)=>{const sl=cand[k*3];if(!sl)return;const it=sl.items.find(i=>i.type==='device'&&i.condition==='new');
+   const cd=addDays(sl.date,ri(2,Math.max(2,daysSince(sl.date)-3)));cd.setHours(ri(10,19),ri(0,59));fake=cd.toISOString();
+   claimForm(sl.id,it.refId);$('#cl_p').value=prob;clAct(act);
+   if(act==='replace'){const d0=devById(it.refId),alt=DB.devices.find(x=>x.status==='in_stock'&&x.brand===d0.brand&&x.model===d0.model&&x.id!==d0.id)||DB.devices.find(x=>x.status==='in_stock'&&x.condition==='new'&&num(x.price));$('#cl_rep').value=alt.id;clDiff();$('#cl_back').value='defective'}
+   if(act==='refund'){$('#cl_back').value=back;$('#cl_m').value='كاش'}
+   saveClaim();const c=DB.claims[DB.claims.length-1];
+   if(act==='repair'){const r=repById(c.repairId),a=DB.accessories.find(x=>x.kind==='part'&&x.qty>0);if(a){a.qty--;r.parts.push({accId:a.id,name:a.name,qty:1,cost:a.cost,price:0})}r.status='delivered';r.readyAt=addDays(fake,1).toISOString();r.deliveredAt=addDays(fake,2).toISOString();r.payMethod='كاش'}});
+  {const rc=DB.claims.find(c=>c.action==='replace'),d=rc&&devById(rc.deviceId);if(d&&d.status==='defective'){fake=addDays(rc.date,3).toISOString();disposeForm(d.id);$('#dp_box').innerHTML=dispBox('supplier',d.id);$('#dx_m').value='كاش';dispose(d.id,'supplier');closeModal()}}
+  nowISO=bak.nowISO;delete bak.nowISO;Object.assign(window,bak)}
+ // الموظفون
+ const U=[{id:uid(),name:'عثمان',pin:'1111',role:'owner',perms:{},active:true,createdAt:at(50,8)},
+  {id:uid(),name:'حسن',pin:'2222',role:'staff',perms:{credit:true,count:true},active:true,createdAt:at(50,8)},
+  {id:uid(),name:'إبراهيم',pin:'3333',role:'staff',perms:{count:true},active:true,createdAt:at(50,8)}];
+ DB.users=U;const who=()=>R()<.55?'عثمان':'حسن';
+ DB.sales.forEach(x=>{x.by=who();(x.payments||[]).forEach(p=>p.by=R()<.7?'عثمان':'حسن')});
+ DB.repairs.forEach(r=>{r.by=R()<.7?'إبراهيم':'عثمان'});DB.purchases.forEach(p=>p.by='عثمان');DB.expenses.forEach(e=>e.by='عثمان');(DB.claims||[]).forEach(c=>c.by='عثمان');
+ DB.cashMoves.forEach(m=>{const sl=m.source==='sale'||m.source==='return'||m.source==='debt'?saleById(m.ref):null,rp=m.source==='repair'?repById(m.ref):null;m.by=sl?sl.by:rp?rp.by:'عثمان'});
+ DB.users.forEach(u=>{u.lastLogin=at(u.role==='owner'?0:1,u.role==='owner'?9:10)});
+ DB.settings.autoLock=0;CU=U[0];try{sessionStorage.setItem('ps_cu',U[0].id)}catch(e){}applyPermClasses();
  const S=DB.settings;S.lastBackup=at(1,22);S.lastClose=S.lastBackup;S.lastDrill=null;
  save();closeModal();go('dashboard');toast('تم تحميل بيانات تجريبية لشهر ونصف ✓','ok');
 }
 function clearAll(){const s=DB.settings;DB=DEF();DB.settings=s;
  if(s.demo){Object.assign(s,{shopName:'محل الهواتف',phone:'',address:'',lastBackup:null,lastClose:null,lastDrill:null});s.demo=false}
- DB.settings.shopId=s.shopId;save();render();toast('تم المسح')}
+ DB.settings.shopId=s.shopId;if(s.autoLock===0&&!usersOn())delete s.autoLock;CU=null;try{sessionStorage.removeItem('ps_cu')}catch(e){}applyPermClasses();save();render();toast('تم المسح')}
 
 /* ============ تشغيل ============ */
 (function(){const G={delDevice:'edit',accForm:a=>a.length&&a[0]?'edit':'purchase',deviceForm:a=>a.length&&a[0]?'edit':'purchase',quickPrice:'edit',restock:'purchase',returnSale:'returns',claimForm:'returns',disposeForm:'returns',repWarranty:'returns',payDebt:'collect',paySupplier:'suppliers',supForm:'suppliers',cashForm:'cash',expForm:'cash',vCount:'count'};
