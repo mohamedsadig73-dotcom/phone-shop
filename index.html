@@ -380,12 +380,12 @@ const GRADES=['ممتاز (كالجديد)','جيد جداً','جيد','مقبو
 const EXP_CATS=['إيجار المحل','كهرباء','وقود المولد','رواتب وأجور','ترحيل ونقل','اتصالات وإنترنت','ضيافة','صيانة المحل','رسوم وجبايات','أخرى'];
 const ACC_CATS=['شواحن','كيابل','سماعات','كفرات','اسكرينات حماية','باور بانك','ذواكر وفلاشات','شاشات','بطاريات','منافذ شحن','كاميرات','أخرى'];
 const RSTAT={received:['مستلم','b-p'],in_progress:['قيد الإصلاح','b-used'],ready:['جاهز للتسليم','b-new'],delivered:['تم التسليم',''],cancelled:['ملغي','b-err']};
-const SRC={debt:'تحصيل ديون',sale:'مبيعات',purchase:'مشتريات',repair:'صيانة',expense:'مصروفات',manual:'حركة يدوية',return:'مرتجع',stock:'مخزون'};
+const SRC={supplier:'سداد موردين',debt:'تحصيل ديون',sale:'مبيعات',purchase:'مشتريات',repair:'صيانة',expense:'مصروفات',manual:'حركة يدوية',return:'مرتجع',stock:'مخزون'};
 
 const DEF=()=>({v:1,
  settings:{shopName:'محل الهواتف',owner:'',phone:'',address:'',warrantyNew:30,warrantyUsed:7,warrantyRepair:14,receiptNote:'الضمان لا يشمل الكسر أو دخول السوائل أو فتح الجهاز خارج المحل.',pin:'',lastBackup:null,printSize:'th',staleDays:45,shopId:'',bkPass:'',backupPhone:'',sbUrl:'',sbKey:'',sbBucket:'backups',cloudOn:false,cloudRole:'',lastCloud:null,lastCloudFull:null,cloudErr:'',lastChange:null,lastClose:null,lastDrill:null,lastFullFile:null},
  devices:[],accessories:[],customers:[],sales:[],purchases:[],repairs:[],expenses:[],cashMoves:[],blacklist:[],
- counters:{sale:0,purchase:0,repair:0},tacLearn:{},counts:[],countSession:null});
+ counters:{sale:0,purchase:0,repair:0},suppliers:[],tacLearn:{},counts:[],countSession:null});
 let DB=DEF();
 
 /* ============ التخزين (IndexedDB مع بديل) ============ */
@@ -421,7 +421,7 @@ function openWA(phone,text){window.open(waLink(phone,text),'_blank')}
 const VIEWS={
  dashboard:['home','الرئيسية',vDashboard],pos:['cart','نقطة البيع',vPOS],devices:['phone','الأجهزة',vDevices],buy:['buyin','شراء جهاز مستعمل',vBuy],
  repairs:['wrench','الصيانة',vRepairs],acc:['headphones','الإكسسوارات والقطع',vAcc],count:['scan','جرد الأجهزة',vCount],sep1:null,sales:['receipt','سجل المبيعات',vSales],customers:['users','العملاء',vCustomers],
- debts:['notebook','ديون الزبائن',vDebts],cash:['wallet','الصندوق',vCash],expenses:['down','المصروفات',vExpenses],reports:['chart','التقارير',vReports],sep2:null,imei:['search','فحص IMEI',vImei],settings:['sliders','الإعدادات والحماية',vSettings]};
+ debts:['notebook','ديون الزبائن',vDebts],suppliers:['truck','الموردون',vSuppliers],cash:['wallet','الصندوق',vCash],expenses:['down','المصروفات',vExpenses],reports:['chart','التقارير',vReports],sep2:null,imei:['search','فحص IMEI',vImei],settings:['sliders','الإعدادات والحماية',vSettings]};
 let cur='dashboard',F={},_after=null;
 function buildNav(){
  const ready=DB.repairs.filter(r=>r.status==='ready').length,open=DB.repairs.filter(r=>r.status==='received'||r.status==='in_progress').length;
@@ -504,6 +504,7 @@ function vDashboard(){
  const rOpen=DB.repairs.filter(r=>r.status==='received'||r.status==='in_progress').length,rReady=DB.repairs.filter(r=>r.status==='ready').length;
  const al=[];
  if(S.shopName==='محل الهواتف'&&!S.phone)al.push(`<div class="alert i"><i class=ic-info></i> أهلاً بك. ابدأ بإدخال اسم المحل ورقم الهاتف ليظهرا في الفواتير، أو جرّب النظام ببيانات وهمية أولاً. <span class="btns" style="margin-top:8px"><button class="btn sm" onclick="go('settings')">الإعدادات</button><button class="btn sm sec" onclick="ask('تحميل بيانات تجريبية لشهر ونصف من عمل المحل؟ ستحل محل البيانات الحالية (تُحفظ لقطة قبلها).',async()=>{await takeSnap('قبل تحميل البيانات التجريبية');loadDemo()})">بيانات تجريبية</button></span></div>`);
+ {const Pq=payablesSummary();if(Pq.overdue.length)al.push(`<div class="alert w">${ic('truck')} ${Pq.overdue.length} فاتورة شراء متأخرة السداد للموردين (${money(Pq.overdueTotal)}). <button class="btn sm sec" onclick="go('suppliers')">عرض</button></div>`)}
  {const D=debtSummary();if(D.overdue.length)al.push(`<div class="alert e">${ic('notebook')} ${new Set(D.overdue.map(s=>s.customerId)).size} زبون متأخر في سداد ${money(D.overdueTotal)}. <button class="btn sm err" onclick="F.debt={t:'late',q:''};go('debts')">عرض</button></div>`)}
  if(S.demo)al.push(`<div class="alert w"><i class=ic-flask></i> هذه بيانات تجريبية للتعرّف على النظام، ولا تُرفع للسحابة. امسحها قبل بدء العمل الفعلي. <button class="btn sm sec" onclick="ask('مسح البيانات التجريبية والبدء من جديد؟',async()=>{await takeSnap('قبل مسح البيانات التجريبية');clearAll()})">مسح والبدء</button></div>`);
  else al.push(...backupAlerts());
@@ -541,6 +542,7 @@ function vDashboard(){
   <div class="card"><h3>${ic('chart')}المبيعات آخر 7 أيام <span class="muted small" style="margin-inline-start:auto;font-weight:500">${money(wk)}</span></h3><div class="chart">${days.map(d=>`<div class="bar ${d.now?'now':''}" title="${money(d.v)}"><em>${d.v?short(d.v):''}</em><i style="height:${Math.round(d.v/mx*100)}%"></i><small>${d.l}</small></div>`).join('')}</div></div>
   <div class="card"><h3>${ic('layers')}نظرة سريعة</h3>
    <div class="tot"><span>قيمة المخزون (بالتكلفة)</span><b>${money(stockVal)}</b></div>
+   <div class="tot"><span>مستحق للموردين</span><b style="cursor:pointer" onclick="go('suppliers')">${money(payablesSummary().total)}</b></div>
    <div class="tot"><span>ديون على الزبائن</span><b style="cursor:pointer" onclick="go('debts')">${money(debtSummary().total)}</b></div>
    <div class="tot"><span>صيانة قيد العمل</span><b>${rOpen}</b></div>
    <div class="tot"><span>صيانة جاهزة للتسليم</span><b class="up">${rReady}</b></div>
@@ -798,6 +800,79 @@ function statementHTML(cid){const c=custById(cid),rows=statementRows(cid);
  <div class="line"></div><div class="big">الرصيد المستحق: ${money(custDebt(cid))}</div></div>`}
 function statementText(cid){const c=custById(cid),rows=statementRows(cid);return`*${DB.settings.shopName}* — كشف حساب ${c.name}\n${rows.map(r=>`${fdate(r.date)} | ${r.d} | ${r.dr?'+'+money(r.dr):'-'+money(r.cr)}`).join('\n')}\n*الرصيد المستحق: ${money(custDebt(cid))}*`}
 
+/* ============ حسابات الموردين ============ */
+const PAYABLE=t=>t==='supplier'||t==='stock';
+function purPaidInit(p){return p.paidInit!==undefined?num(p.paidInit):(p.method==='آجل'?0:num(p.amount))}
+function purPaid(p){return purPaidInit(p)+sum(p.payments||[],x=>x.amount)}
+function purDue(p){return PAYABLE(p.type)?Math.max(0,num(p.amount)-purPaid(p)-num(p.credited||0)):0}
+function purOverdue(p){return purDue(p)>0&&p.dueDate&&dayKey(p.dueDate)<dayKey(new Date())}
+const supById=id=>(DB.suppliers||[]).find(x=>x.id===id);
+function upsertSupplier(name,phone){name=String(name||'').trim();if(!name)return null;DB.suppliers=DB.suppliers||[];
+ let s=DB.suppliers.find(x=>x.name.trim()===name);if(!s){s={id:uid(),name,phone:phone||'',notes:'',createdAt:nowISO()};DB.suppliers.push(s)}else if(phone&&!s.phone)s.phone=phone;return s}
+function ensureSuppliers(){DB.suppliers=DB.suppliers||[];let ch=false;
+ DB.purchases.forEach(p=>{if(!PAYABLE(p.type)||p.supplierId)return;const nm=(p.sellerName||'').trim()||(purDue(p)>0?'مورد غير محدد':'');if(!nm)return;const s=upsertSupplier(nm);p.supplierId=s.id;p.sellerName=s.name;ch=true});
+ DB.devices.forEach(d=>{if(d.source==='supplier'&&d.supplier&&!DB.suppliers.some(x=>x.name===d.supplier.trim())){upsertSupplier(d.supplier);ch=true}});
+ if(ch)save()}
+function supPurchases(sid){return DB.purchases.filter(p=>p.supplierId===sid&&PAYABLE(p.type)).sort((a,b)=>new Date(a.date)-new Date(b.date))}
+function supOpen(sid){return supPurchases(sid).filter(p=>purDue(p)>0)}
+function supDue(sid){return sum(supOpen(sid),purDue)}
+function payablesSummary(){const open=DB.purchases.filter(p=>purDue(p)>0),od=open.filter(purOverdue);return{open,total:sum(open,purDue),overdue:od,overdueTotal:sum(od,purDue)}}
+// حقول الدفع في نماذج الشراء
+function supPayFields(p,supName,totalLabel){return`<div class="preview" style="margin-top:12px"><h3>${ic('truck')}المورد والدفع</h3><div class="form-grid">
+ <div class="full"><label class="f">المورد</label><input class="inp" id="${p}sup" list="supList" value="${esc(supName||'')}" placeholder="اسم المورد"></div>
+ <div><label class="f">طريقة الدفع</label><select class="inp" id="${p}pm">${opts(METHODS)}</select></div>
+ <div><label class="f">المدفوع الآن</label><input class="inp" id="${p}paid" inputmode="numeric" placeholder="${totalLabel||'المبلغ كاملاً'}"></div>
+ <div class="full"><label class="f">موعد سداد المتبقي للمورد (إن وُجد)</label><input class="inp" type="date" id="${p}due"></div></div>
+ <div class="small muted" style="margin-top:6px">اترك «المدفوع الآن» فارغاً إذا دفعت كامل المبلغ، أو اكتب 0 إذا كان الشراء كله آجلاً.</div>
+ <datalist id="supList">${(DB.suppliers||[]).map(x=>`<option value="${esc(x.name)}">`).join('')}</datalist></div>`}
+function readSupPay(p,amount){const name=val(p+'sup'),raw=val(p+'paid'),paid=raw===''?amount:Math.max(0,Math.min(amount,Math.round(num(raw))));
+ if(paid<amount&&!name){toast('حدد اسم المورد للشراء الآجل','err');return null}
+ return{name,method:val(p+'pm')||'كاش',paid,due:paid<amount?val(p+'due'):''}}
+function recordPurchase(o,sp){const s=sp.name?upsertSupplier(sp.name):null,pid=o.id||uid(),date=o.date||nowISO();
+ const p={id:pid,no:nextNo('purchase','PU-'),date,type:o.type,sellerName:s?s.name:'',supplierId:s?s.id:'',deviceIds:o.deviceIds||[],desc:o.desc,amount:o.amount,method:sp.method,paidInit:sp.paid,dueDate:sp.due||'',payments:[],by:curUserName()};
+ DB.purchases.push(p);if(sp.paid)addCash('out',sp.paid,sp.method,o.type==='stock'?'stock':'purchase',pid,'شراء '+o.desc+(s?' — '+s.name:''),date);return p}
+
+function vSuppliers(){F.sup=Object.assign({q:''},F.sup);ensureSuppliers();const P=payablesSummary();_after=supList;
+ return`<div class="page-head"><h2>${ic('truck')}الموردون</h2><button class="btn" onclick="supForm()">${ic('plus')}مورد جديد</button></div>
+ <div class="hero"><div><small>إجمالي المستحق للموردين</small><b>${money(P.total)}</b></div><div style="text-align:left"><small>${P.open.length} فاتورة شراء مفتوحة</small><b style="font-size:16px;color:${P.overdueTotal?'#ffb4bd':'#fff'}">${P.overdueTotal?'متأخر '+money(P.overdueTotal):'لا يوجد متأخر'}</b></div></div>
+ <div class="card"><div class="search" style="margin-bottom:12px"><input class="inp" placeholder="اسم المورد..." value="${esc(F.sup.q)}" oninput="F.sup.q=this.value;supList()"></div><div id="supList2" class="list"></div></div>`}
+function supList(){const q=normDigits(F.sup.q).toLowerCase();
+ const rows=(DB.suppliers||[]).filter(x=>!q||(x.name+' '+x.phone).toLowerCase().includes(q)).map(x=>{const ps=supPurchases(x.id);return{x,due:supDue(x.id),late:supOpen(x.id).some(purOverdue),tot:sum(ps,p=>p.amount),last:ps.length?ps[ps.length-1].date:null,n:ps.length}}).sort((a,b)=>b.due-a.due||(b.last||'').localeCompare(a.last||''));
+ $('#supList2').innerHTML=rows.length?rows.map(r=>`<div class="row" onclick="supView('${r.x.id}')"><div class="av ${r.late?'r':r.due?'o':'n'}">${ic('truck')}</div><div class="row-main"><b>${esc(r.x.name)}</b><div class="small muted">${r.n} عملية شراء · ${money(r.tot)}${r.last?' · آخرها '+fdate(r.last):''}</div></div><div class="row-side">${r.due?`<b class="${r.late?'dn':''}">${money(r.due)}</b><span class="small muted">مستحق له</span>`:'<span class="badge b-new">مسدّد</span>'}</div></div>`).join('')
+ :'<div class="empty">لا يوجد موردون بعد — يُضافون تلقائياً عند الشراء</div>'}
+function supForm(id){const x=id?supById(id):{};
+ modal(id?'تعديل مورد':'مورد جديد',`<div class="form-grid"><div class="full"><label class="f req">الاسم</label><input class="inp" id="sp_n" value="${esc(x.name)}"></div><div><label class="f">الهاتف</label><input class="inp" id="sp_p" inputmode="tel" value="${esc(x.phone)}"></div><div><label class="f">ملاحظات</label><input class="inp" id="sp_no" value="${esc(x.notes)}"></div></div>
+ <button class="btn block" style="margin-top:12px" onclick="saveSup('${id||''}')">حفظ</button>`)}
+function saveSup(id){const n=val('sp_n');if(!n)return toast('الاسم مطلوب','err');
+ if(id){const x=supById(id),old=x.name;Object.assign(x,{name:n,phone:val('sp_p'),notes:val('sp_no')});DB.purchases.forEach(p=>{if(p.supplierId===id)p.sellerName=n});DB.devices.forEach(d=>{if(d.supplier===old&&d.source==='supplier')d.supplier=n})}
+ else{if((DB.suppliers||[]).some(x=>x.name===n))return toast('المورد موجود مسبقاً','err');const x=upsertSupplier(n,val('sp_p'));x.notes=val('sp_no')}
+ save();closeModal();render();toast('تم الحفظ','ok')}
+function supView(id){const x=supById(id);if(!x)return;const ps=supPurchases(id),open=ps.filter(p=>purDue(p)>0),due=sum(open,purDue);
+ const pays=ps.flatMap(p=>(p.payments||[]).map(y=>({...y,no:p.no}))).sort((a,b)=>new Date(b.date)-new Date(a.date));
+ modal(x.name,`<div class="hero"><div><small>المستحق للمورد</small><b>${money(due)}</b></div><div style="text-align:left"><small>إجمالي المشتريات</small><b style="font-size:16px">${money(sum(ps,p=>p.amount))}</b></div></div>
+ <div class="btns" style="margin-bottom:12px">${x.phone?`<a class="btn sm sec" href="tel:${esc(x.phone)}">${ic('phone')}${esc(x.phone)}</a>`:''}<button class="btn sm sec" onclick="supForm('${id}')">${ic('edit')}تعديل</button></div>
+ ${open.length?`<h3>${ic('receipt')}فواتير شراء غير مسددة</h3>${open.map(p=>`<div class="mrow"><div class="av ${purOverdue(p)?'r':'o'}">${ic('inbox')}</div><div class="row-main"><b>${esc(p.desc)}</b><div class="small muted">${esc(p.no)} · ${fdate(p.date)} · الإجمالي ${money(p.amount)} · المدفوع ${money(purPaid(p))}${p.dueDate?' · السداد '+fdate(p.dueDate):''}</div></div><div class="row-side"><b class="${purOverdue(p)?'dn':''}">${money(purDue(p))}</b>${purOverdue(p)?'<span class="badge b-err">متأخر</span>':''}</div></div>`).join('')}
+ <div class="preview" style="margin-top:12px"><h3>${ic('coins')}سداد دفعة للمورد</h3><div class="form-grid"><div><label class="f">المبلغ</label><input class="inp" id="sp_a" inputmode="numeric" value="${due}"></div><div><label class="f">طريقة الدفع</label><select class="inp" id="sp_m">${opts(METHODS)}</select></div><div class="full"><label class="f">ملاحظة</label><input class="inp" id="sp_nt"></div></div>
+ <div class="small muted" style="margin:6px 0 10px">تُخصم الدفعة من أقدم فاتورة شراء أولاً، وتُسجَّل خارجة من الصندوق.</div><button class="btn ok block" onclick="paySupplier('${id}')">${ic('check')}تسجيل السداد</button></div>`:'<div class="alert o cx">'+ic('check')+'<span class=at>لا توجد مبالغ مستحقة لهذا المورد</span></div>'}
+ <div class="btns" style="margin-top:12px"><button class="btn sec" onclick="printHTML(supStatementHTML('${id}'))">${ic('printer')}كشف حساب</button>${x.phone?`<button class="btn sec" onclick="openWA('${esc(x.phone)}',supStatementText('${id}'))">${ic('share')}إرسال الكشف</button>`:''}</div>
+ ${pays.length?`<h3 style="margin-top:16px">${ic('clock')}الدفعات السابقة</h3>${pays.slice(0,15).map(y=>`<div class="mrow"><div class="av r">${ic('up')}</div><div class="row-main"><b>${money(y.amount)}</b><div class="small muted">${fdt(y.date)} · ${esc(y.method)} · ${esc(y.no)}${y.note?' · '+esc(y.note):''}</div></div></div>`).join('')}`:''}
+ ${ps.length?`<h3 style="margin-top:16px">${ic('list')}آخر المشتريات</h3>${ps.slice(-10).reverse().map(p=>`<div class="mrow"><div class="row-main"><b>${esc(p.desc)}</b><div class="small muted">${esc(p.no)} · ${fdate(p.date)}</div></div><div class="row-side"><b>${money(p.amount)}</b>${purDue(p)?`<span class="badge b-used">باقي ${money(purDue(p))}</span>`:'<span class="badge b-new">مسدّد</span>'}</div></div>`).join('')}`:''}`)}
+function paySupplier(id){let amt=Math.round(num(val('sp_a')));const m=val('sp_m'),note=val('sp_nt'),x=supById(id),open=supOpen(id),due=sum(open,purDue);
+ if(amt<=0)return toast('أدخل المبلغ','err');if(amt>due)return toast('المبلغ أكبر من المستحق ('+money(due)+')','err');
+ const date=nowISO(),rid=uid();let left=amt;
+ for(const p of open){if(left<=0)break;const a=Math.min(left,purDue(p));p.payments=p.payments||[];p.payments.push({id:uid(),rid,date,amount:a,method:m,note,by:curUserName()});addCash('out',a,m,'supplier',p.id,'سداد للمورد '+x.name+' — '+p.no,date);left-=a}
+ save();render();supView(id);toast('تم تسجيل السداد: '+money(amt),'ok')}
+function supStatementRows(id){const rows=[];supPurchases(id).forEach(p=>{rows.push({date:p.date,d:'شراء '+p.desc+' ('+p.no+')',cr:num(p.amount),dr:0});
+  if(purPaidInit(p))rows.push({date:p.date,d:'دفع عند الشراء '+p.no,cr:0,dr:purPaidInit(p)});
+  (p.payments||[]).forEach(y=>rows.push({date:y.date,d:'سداد '+p.no+(y.note?' — '+y.note:''),cr:0,dr:num(y.amount)}));
+  if(p.credited)rows.push({date:p.creditedAt||p.date,d:'مرتجع/خصم من المورد '+p.no,cr:0,dr:num(p.credited)})});
+ rows.sort((a,b)=>new Date(a.date)-new Date(b.date));let bal=0;rows.forEach(r=>{bal+=r.cr-r.dr;r.bal=bal});return rows}
+function supStatementHTML(id){const x=supById(id),rows=supStatementRows(id);
+ return`<div class="rc a4">${shopHead('كشف حساب مورد')}<div>المورد: <b>${esc(x.name)}</b> ${esc(x.phone||'')} &nbsp; التاريخ: ${fdate(new Date())}</div><div class="line"></div>
+ <table><tr><th>التاريخ</th><th>البيان</th><th class="n">له</th><th class="n">مدفوع</th><th class="n">الرصيد</th></tr>${rows.map(r=>`<tr><td>${fdate(r.date)}</td><td>${esc(r.d)}</td><td class="n">${r.cr?money(r.cr):''}</td><td class="n">${r.dr?money(r.dr):''}</td><td class="n">${money(r.bal)}</td></tr>`).join('')}</table>
+ <div class="line"></div><div class="big">المستحق للمورد: ${money(supDue(id))}</div></div>`}
+function supStatementText(id){const x=supById(id),rows=supStatementRows(id);return`*${DB.settings.shopName}* — كشف حساب مع ${x.name}\n${rows.slice(-25).map(r=>`${fdate(r.date)} | ${r.d} | ${r.cr?'+'+money(r.cr):'-'+money(r.dr)}`).join('\n')}\n*الرصيد المستحق لكم: ${money(supDue(id))}*`}
+
 /* ============ الأجهزة ============ */
 function vDevices(){
  F.dev=Object.assign({st:'in_stock',cond:'all',q:'',sort:'new'},F.dev);
@@ -833,16 +908,16 @@ function deviceForm(id){
   <div class="form-grid">
    <div><label class="f req">تكلفة الجهاز الواحد</label><input class="inp" id="d_cost" inputmode="numeric" value="${d?num(d.cost):''}"></div>
    <div><label class="f">سعر البيع</label><input class="inp" id="d_price" inputmode="numeric" value="${d?num(d.price)||'':''}"></div>
-   <div><label class="f">المورد</label><input class="inp" id="d_supplier" list="suppList" value="${esc(d?.supplier)}"></div>
-   ${d?'':`<div><label class="f">الدفع للمورد</label><select class="inp" id="d_method">${opts([...METHODS,['آجل','آجل (لم يُدفع بعد)']],'كاش')}</select></div>`}
+   ${d?`<div><label class="f">المورد</label><input class="inp" id="d_supplier" list="suppList" value="${esc(d.supplier)}"></div>`:''}
    <div class="full"><label class="f">ملاحظات</label><input class="inp" id="d_notes" value="${esc(d?.notes)}"></div>
   </div>
   <datalist id="suppList">${[...new Set(DB.devices.filter(x=>x.source==='supplier'&&x.supplier).map(x=>x.supplier))].map(s=>`<option value="${esc(s)}">`).join('')}</datalist>
+  ${d?'':supPayFields('d_','','إجمالي الدفعة كاملاً')}
   <button class="btn block" style="margin-top:12px" onclick="saveDevice('${id||''}')">حفظ</button>`);
  if(d&&d.imei)imeiSmart('d_','edit');
 }
 function saveDevice(id){
- const o=readDev('d_');o.cost=num(val('d_cost'));o.price=num(val('d_price'));o.supplier=val('d_supplier');o.notes=val('d_notes');
+ const o=readDev('d_');o.cost=num(val('d_cost'));o.price=num(val('d_price'));o.supplier=id?val('d_supplier'):val('d_sup');o.notes=val('d_notes');
  if(!o.brand||!o.model)return toast('الماركة والموديل مطلوبان','err');
  if(id){const d=devById(id);const im=cleanImei(val('d_imei'));
   if(im&&DB.devices.some(x=>x.id!==id&&x.status==='in_stock'&&x.imei===im))return toast('IMEI مكرر في المخزن','err');
@@ -851,11 +926,10 @@ function saveDevice(id){
  for(const im of [...imeis,...lines.map(x=>x.imei2).filter(Boolean)]){if(blacklisted(im))return toast('IMEI في القائمة السوداء: '+im,'err');if(DB.devices.some(x=>x.status==='in_stock'&&(x.imei===im||x.imei2===im)))return toast('IMEI موجود في المخزن: '+im,'err')}
  const bad=imeis.filter(im=>!luhn(im));
  const doIt=()=>{
-  const list=lines.length?lines:[{imei:'',imei2:''}],pid=uid(),method=val('d_method'),ids=[];
+  const list=lines.length?lines:[{imei:'',imei2:''}],pid=uid(),ids=[];
+  const amount0=o.cost*list.length,sp=readSupPay('d_',amount0);if(!sp)return;
   list.forEach(x=>ids.push(createDevice({...o,imei:x.imei,imei2:x.imei2,source:'supplier',purchaseId:pid}).id));
-  const amount=o.cost*list.length;
-  DB.purchases.push({id:pid,no:nextNo('purchase','PU-'),date:nowISO(),type:'supplier',sellerName:o.supplier,deviceIds:ids,desc:`${list.length} × ${o.brand} ${o.model}`,amount,method,paid:method!=='آجل'});
-  if(method!=='آجل')addCash('out',amount,method,'purchase',pid,`شراء ${list.length} × ${o.brand} ${o.model}`);
+  recordPurchase({id:pid,type:'supplier',deviceIds:ids,desc:`${list.length} × ${o.brand} ${o.model}`,amount:amount0},sp);
   save();closeModal();if(cur==='devices')render();else go('devices');toast(`أُضيف ${list.length} جهاز`,'ok')};
  if(bad.length)ask(`${bad.length} من أرقام IMEI غير صحيحة حسابياً (${bad.slice(0,2).join('، ')}). هل تريد الحفظ رغم ذلك؟`,doIt);else doIt();
 }
@@ -1073,25 +1147,25 @@ function accForm(id){const a=id?accById(id):{kind:'acc',minQty:3};
   <div><label class="f req">سعر البيع</label><input class="inp" id="a_price" inputmode="numeric" value="${num(a.price)||''}"></div>
   <div><label class="f">حد التنبيه</label><input class="inp" id="a_min" type="number" min="0" value="${num(a.minQty)}"></div>
   <div><label class="f">باركود</label><input class="inp mono" id="a_bar" value="${esc(a.barcode)}"></div>
-  ${id?'':`<div class="full"><label class="chip" style="display:inline-flex"><input type="checkbox" id="a_pay" checked> خصم تكلفة الكمية من الصندوق (كاش)</label></div>`}
- </div><datalist id="accCats">${ACC_CATS.map(x=>`<option value="${x}">`).join('')}</datalist>
+
+ </div>${id?'':supPayFields('a_','','تكلفة الكمية كاملة')}<datalist id="accCats">${ACC_CATS.map(x=>`<option value="${x}">`).join('')}</datalist>
  <button class="btn block" style="margin-top:12px" onclick="saveAcc('${id||''}')">حفظ</button>`)}
 function saveAcc(id){const o={name:val('a_name'),kind:val('a_kind'),category:val('a_cat'),compat:val('a_compat'),cost:num(val('a_cost')),price:num(val('a_price')),minQty:num(val('a_min')),barcode:val('a_bar')};
  if(!o.name)return toast('اسم الصنف مطلوب','err');
  if(id){Object.assign(accById(id),o)}else{o.id=uid();o.qty=Math.max(0,Math.floor(num(val('a_qty'))));o.createdAt=nowISO();DB.accessories.push(o);
-  if(o.qty&&o.cost&&$('#a_pay').checked){const pid=uid();DB.purchases.push({id:pid,no:nextNo('purchase','PU-'),date:nowISO(),type:'stock',desc:o.qty+' × '+o.name,amount:o.qty*o.cost,method:'كاش'});addCash('out',o.qty*o.cost,'كاش','stock',pid,'شراء '+o.qty+' × '+o.name)}}
+  if(o.qty&&o.cost){const sp=readSupPay('a_',o.qty*o.cost);if(!sp){DB.accessories.pop();return}recordPurchase({type:'stock',desc:o.qty+' × '+o.name,amount:o.qty*o.cost},sp)}}
  save();closeModal();render();toast('تم الحفظ','ok')}
 function accDetail(id){const a=accById(id);
  const sold=DB.sales.filter(s=>!s.returned).reduce((x,s)=>x+sum(s.items.filter(i=>i.refId===id),i=>i.qty),0);
  const used=DB.repairs.reduce((x,r)=>x+sum((r.parts||[]).filter(p=>p.accId===id),p=>p.qty),0);
  modal(a.name,`<dl class="kv"><dt>الكمية</dt><dd>${a.qty}</dd><dt>التكلفة</dt><dd>${money(a.cost)}</dd><dt>سعر البيع</dt><dd>${money(a.price)}</dd><dt>ربح الوحدة</dt><dd style="color:var(--ok)">${money(a.price-a.cost)}</dd><dt>مُباع</dt><dd>${sold}</dd><dt>استُخدم في الصيانة</dt><dd>${used}</dd></dl>
- <div class="preview" style="margin-top:12px"><h3><i class=ic-inbox></i> إضافة كمية (شراء)</h3><div class="form-grid"><div><label class="f">الكمية</label><input class="inp" id="rs_q" type="number" min="1"></div><div><label class="f">تكلفة الوحدة</label><input class="inp" id="rs_c" inputmode="numeric" value="${num(a.cost)||''}"></div><div class="full"><label class="f">الدفع</label><select class="inp" id="rs_m">${opts([...METHODS,['آجل','آجل (لم يُدفع)']])}</select></div></div><button class="btn block" style="margin-top:8px" onclick="restock('${id}')">إضافة للمخزن</button></div>
+ <div class="preview" style="margin-top:12px"><h3><i class=ic-inbox></i> إضافة كمية (شراء)</h3><div class="form-grid"><div><label class="f">الكمية</label><input class="inp" id="rs_q" type="number" min="1"></div><div><label class="f">تكلفة الوحدة</label><input class="inp" id="rs_c" inputmode="numeric" value="${num(a.cost)||''}"></div></div>${supPayFields('rs_',(DB.purchases.filter(p=>p.type==='stock'&&p.desc&&p.desc.endsWith(a.name)&&p.sellerName).pop()||{}).sellerName,'تكلفة الكمية كاملة')}<button class="btn block" style="margin-top:8px" onclick="restock('${id}')">إضافة للمخزن</button></div>
  <div class="preview"><h3><i class=ic-list></i> جرد (تصحيح الكمية الفعلية)</h3><div style="display:flex;gap:8px"><input class="inp" id="adj_q" type="number" min="0" value="${a.qty}"><button class="btn sec" onclick="adjustQty('${id}')">تحديث</button></div></div>
  <div class="btns"><button class="btn" onclick="accForm('${id}')"><i class=ic-edit></i> تعديل</button>${sold||used?'':`<button class="btn err" onclick="ask('حذف الصنف؟',()=>{DB.accessories=DB.accessories.filter(x=>x.id!=='${id}');save();closeModal();render()})">حذف</button>`}</div>`)}
-function restock(id){const a=accById(id),q=Math.floor(num(val('rs_q'))),c=num(val('rs_c')),m=val('rs_m');if(q<=0)return toast('أدخل الكمية','err');
+function restock(id){const a=accById(id),q=Math.floor(num(val('rs_q'))),c=num(val('rs_c'));if(q<=0)return toast('أدخل الكمية','err');
+ const sp=readSupPay('rs_',q*c);if(!sp)return;
  const oldQ=Math.max(0,num(a.qty));a.cost=oldQ+q?Math.round((oldQ*num(a.cost)+q*c)/(oldQ+q)):c;a.qty=num(a.qty)+q;
- const pid=uid();DB.purchases.push({id:pid,no:nextNo('purchase','PU-'),date:nowISO(),type:'stock',desc:q+' × '+a.name,amount:q*c,method:m,paid:m!=='آجل'});
- if(m!=='آجل')addCash('out',q*c,m,'stock',pid,'شراء '+q+' × '+a.name);save();closeModal();render();toast('أُضيف '+q,'ok')}
+ recordPurchase({type:'stock',desc:q+' × '+a.name,amount:q*c},sp);save();closeModal();render();toast('أُضيف '+q,'ok')}
 function adjustQty(id){const a=accById(id),n=Math.max(0,Math.floor(num(val('adj_q'))));const diff=n-num(a.qty);a.qty=n;a.adjustments=a.adjustments||[];a.adjustments.push({date:nowISO(),diff});save();closeModal();render();toast(diff?'تم التصحيح ('+(diff>0?'+':'')+diff+')':'لا تغيير','ok')}
 
 /* ============ سجل المبيعات ============ */
@@ -1198,7 +1272,9 @@ function vReports(){
    <div class="tot"><span>أجهزة مستعملة من زبائن (${buys.filter(p=>p.type==='customer').length})</span><b>${money(sum(buys.filter(p=>p.type==='customer'),p=>p.amount))}</b></div>
    <div class="tot"><span>أجهزة مقايضة (${buys.filter(p=>p.type==='tradein').length})</span><b>${money(sum(buys.filter(p=>p.type==='tradein'),p=>p.amount))}</b></div>
    <div class="tot"><span>إكسسوارات وقطع</span><b>${money(sum(buys.filter(p=>p.type==='stock'),p=>p.amount))}</b></div>
-   ${buys.some(p=>p.method==='آجل')?`<div class="tot" style="color:var(--err)"><span>منها آجل لم يُدفع</span><b>${money(sum(buys.filter(p=>p.method==='آجل'),p=>p.amount))}</b></div>`:''}</div>
+   ${buys.some(p=>purDue(p))?`<div class="tot" style="color:var(--warn)"><span>منها غير مسدد حتى الآن</span><b>${money(sum(buys,purDue))}</b></div>`:''}
+   <div class="tot"><span>مسدد للموردين في الفترة</span><b>${money(sum(mv.filter(m=>m.source==='supplier'),m=>m.amount))}</b></div>
+   <div class="tot"><span>إجمالي المستحق للموردين الآن</span><b class="dn">${money(payablesSummary().total)}</b></div></div>
   <div class="card"><h3>${ic('package')}المخزون الحالي</h3>
    <div class="tot"><span>أجهزة جديدة (${stock.filter(d=>d.condition==='new').length})</span><b>${money(sum(stock.filter(d=>d.condition==='new'),d=>d.cost))}</b></div>
    <div class="tot"><span>أجهزة مستعملة (${stock.filter(d=>d.condition==='used').length})</span><b>${money(sum(stock.filter(d=>d.condition==='used'),d=>d.cost))}</b></div>
@@ -1668,8 +1744,9 @@ function loadDemo(){
  // دفعات من الموردين
  const supBatch=(day,list)=>list.forEach(([mi,n])=>{const m=MODELS[mi],pid=uid(),ids=[],sup=pick(SUPS),date=at(day,10);
   for(let k=0;k<n;k++){const d=createDevice({brand:m[0],model:m[1],storage:m[2],color:pick(COLORS),imei:imei(),condition:'new',cost:m[3],price:m[4],source:'supplier',supplier:sup,purchaseId:pid});d.addedAt=date;ids.push(d.id)}
-  const amt=m[3]*n,meth=R()<.6?'كاش':'بنكك',desc=`${n} × ${m[0]} ${m[1]}`;
-  DB.purchases.push({id:pid,no:nextNo('purchase','PU-'),date,type:'supplier',sellerName:sup,deviceIds:ids,desc,amount:amt,method:meth});addCash('out',amt,meth,'purchase',pid,'شراء '+desc,date)});
+  const amt=m[3]*n,meth=R()<.6?'كاش':'بنكك',desc=`${n} × ${m[0]} ${m[1]}`,paid=sup==='وكيل دبي'&&day<35?rnd(amt*(R()<.5?0:.5)):amt;
+  const p=recordPurchase({id:pid,type:'supplier',deviceIds:ids,desc,amount:amt,date},{name:sup,method:meth,paid,due:paid<amt?dayKey(addDays(date,day>20?14:30)):''});
+  if(paid<amt&&day>30){const pd=addDays(date,10).toISOString(),pa=rnd((amt-paid)*.5);p.payments.push({id:uid(),date:pd,amount:pa,method:'بنكك',note:''});addCash('out',pa,'بنكك','supplier',pid,'سداد للمورد '+sup+' — '+p.no,pd)}});
  supBatch(48,[[0,4],[1,5],[2,3],[3,1],[4,2],[5,1],[6,5],[8,4],[10,4],[12,3],[13,2]]);
  supBatch(30,[[1,4],[7,3],[9,2],[11,3],[0,3]]);
  supBatch(14,[[1,3],[6,4],[8,3],[10,3],[4,1],[13,2]]);
@@ -1738,6 +1815,7 @@ function loadDemo(){
  // تفاصيل لإظهار التنبيهات
  const fresh=DB.devices.filter(d=>d.status==='in_stock'&&daysSince(d.addedAt)<=3);fresh.slice(0,2).forEach(d=>d.price=0);
  DB.blacklist.push({imei:'359876543210983',reason:'مسروق - بلاغ من صاحبه',date:at(10)},{imei:imei(),reason:'مفقود - صاحبه أبلغ المحل',date:at(4)});
+ DB.suppliers.forEach(x=>{x.phone=x.phone||phone()});
  const S=DB.settings;S.lastBackup=at(1,22);S.lastClose=S.lastBackup;S.lastDrill=null;
  save();closeModal();go('dashboard');toast('تم تحميل بيانات تجريبية لشهر ونصف ✓','ok');
 }
@@ -1749,6 +1827,7 @@ function clearAll(){const s=DB.settings;DB=DEF();DB.settings=s;
 function unlock(){if(val('lockPin')===DB.settings.pin){$('#lock').classList.add('hidden');$('#lockPin').value='';nagOnStart()}else{toast('رمز خاطئ','err');$('#lockPin').value=''}}
 window.addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(h&&h!==cur&&VIEWS[h])go(h)});
 (async()=>{await load();
+ ensureSuppliers();
  const S0=DB.settings;if(!S0.shopId){S0.shopId='shop-'+uid();flush()}if(S0.cloudOn&&!S0.cloudRole){S0.cloudRole='primary';flush()}
  window.addEventListener('online',()=>cloudSync());setInterval(()=>cloudSync(),30*60*1000);setTimeout(()=>cloudSync(),5000);
  try{if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
