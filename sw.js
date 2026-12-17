@@ -1,5 +1,5 @@
 // يجعل النظام يعمل بدون إنترنت بعد أول فتح. غيّر رقم الإصدار عند كل تحديث لـ index.html
-const CACHE='phone-shop-v14';
+const CACHE='phone-shop-v15';
 const FILES=['./','index.html','manifest.webmanifest','favicon.ico','favicon-16.png','favicon-32.png','apple-touch-icon.png','icon-192.png','icon-512.png','icon-maskable-192.png','icon-maskable-512.png','tac.json','fonts/plex-ar-400.woff2','fonts/plex-ar-500.woff2','fonts/plex-ar-700.woff2','fonts/plex-la-400.woff2','fonts/plex-la-500.woff2','fonts/plex-la-700.woff2'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting()))});
 // يحذف نسخه القديمة فقط: النطاق نفسه (mohamedsadig73-dotcom.github.io) يضم تطبيقات أخرى مثل رَحْل لها ذاكراتها

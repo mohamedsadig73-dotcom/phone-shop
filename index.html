@@ -380,12 +380,12 @@ const GRADES=['ممتاز (كالجديد)','جيد جداً','جيد','مقبو
 const EXP_CATS=['إيجار المحل','كهرباء','وقود المولد','رواتب وأجور','ترحيل ونقل','اتصالات وإنترنت','ضيافة','صيانة المحل','رسوم وجبايات','أخرى'];
 const ACC_CATS=['شواحن','كيابل','سماعات','كفرات','اسكرينات حماية','باور بانك','ذواكر وفلاشات','شاشات','بطاريات','منافذ شحن','كاميرات','أخرى'];
 const RSTAT={received:['مستلم','b-p'],in_progress:['قيد الإصلاح','b-used'],ready:['جاهز للتسليم','b-new'],delivered:['تم التسليم',''],cancelled:['ملغي','b-err']};
-const SRC={supplier:'سداد موردين',debt:'تحصيل ديون',sale:'مبيعات',purchase:'مشتريات',repair:'صيانة',expense:'مصروفات',manual:'حركة يدوية',return:'مرتجع',stock:'مخزون'};
+const SRC={warranty:'الضمان',supplier:'سداد موردين',debt:'تحصيل ديون',sale:'مبيعات',purchase:'مشتريات',repair:'صيانة',expense:'مصروفات',manual:'حركة يدوية',return:'مرتجع',stock:'مخزون'};
 
 const DEF=()=>({v:1,
  settings:{shopName:'محل الهواتف',owner:'',phone:'',address:'',warrantyNew:30,warrantyUsed:7,warrantyRepair:14,receiptNote:'الضمان لا يشمل الكسر أو دخول السوائل أو فتح الجهاز خارج المحل.',pin:'',lastBackup:null,printSize:'th',staleDays:45,shopId:'',bkPass:'',backupPhone:'',sbUrl:'',sbKey:'',sbBucket:'backups',cloudOn:false,cloudRole:'',lastCloud:null,lastCloudFull:null,cloudErr:'',lastChange:null,lastClose:null,lastDrill:null,lastFullFile:null},
  devices:[],accessories:[],customers:[],sales:[],purchases:[],repairs:[],expenses:[],cashMoves:[],blacklist:[],
- counters:{sale:0,purchase:0,repair:0},suppliers:[],tacLearn:{},counts:[],countSession:null});
+ counters:{sale:0,purchase:0,repair:0},suppliers:[],claims:[],tacLearn:{},counts:[],countSession:null});
 let DB=DEF();
 
 /* ============ التخزين (IndexedDB مع بديل) ============ */
@@ -420,7 +420,7 @@ function openWA(phone,text){window.open(waLink(phone,text),'_blank')}
 
 const VIEWS={
  dashboard:['home','الرئيسية',vDashboard],pos:['cart','نقطة البيع',vPOS],devices:['phone','الأجهزة',vDevices],buy:['buyin','شراء جهاز مستعمل',vBuy],
- repairs:['wrench','الصيانة',vRepairs],acc:['headphones','الإكسسوارات والقطع',vAcc],count:['scan','جرد الأجهزة',vCount],sep1:null,sales:['receipt','سجل المبيعات',vSales],customers:['users','العملاء',vCustomers],
+ repairs:['wrench','الصيانة',vRepairs],acc:['headphones','الإكسسوارات والقطع',vAcc],count:['scan','جرد الأجهزة',vCount],warranty:['badge','الضمان',vWarranty],sep1:null,sales:['receipt','سجل المبيعات',vSales],customers:['users','العملاء',vCustomers],
  debts:['notebook','ديون الزبائن',vDebts],suppliers:['truck','الموردون',vSuppliers],cash:['wallet','الصندوق',vCash],expenses:['down','المصروفات',vExpenses],reports:['chart','التقارير',vReports],sep2:null,imei:['search','فحص IMEI',vImei],settings:['sliders','الإعدادات والحماية',vSettings]};
 let cur='dashboard',F={},_after=null;
 function buildNav(){
@@ -448,7 +448,7 @@ function addCash(dir,amount,method,source,ref,note,date){amount=num(amount);if(!
 function removeCashByRef(ref){DB.cashMoves=DB.cashMoves.filter(m=>m.ref!==ref)}
 function saleProfit(s){return sum(s.items,i=>(num(i.price)-num(i.cost))*num(i.qty))-num(s.discount)}
 function repairPartsCost(r){return sum(r.parts||[],p=>num(p.cost)*num(p.qty))}
-function repairProfit(r){return num(r.finalPrice)-repairPartsCost(r)}
+function repairProfit(r){return r.warranty?0:num(r.finalPrice)-repairPartsCost(r)}
 function normPhone(p){return cleanImei(p).replace(/^249/,'0').replace(/^00249/,'0')}
 function upsertCustomer(o){
  const name=(o.name||'').trim(),phone=normPhone(o.phone||'');
@@ -494,7 +494,7 @@ function imeiCheckHTML(imei,ctx){
 function vDashboard(){
  const t=dayKey(new Date()),S=DB.settings;
  const tSales=DB.sales.filter(s=>!s.returned&&dayKey(s.date)===t);
- const tRep=DB.repairs.filter(r=>r.status==='delivered'&&dayKey(r.deliveredAt)===t);
+ const tRep=DB.repairs.filter(r=>r.status==='delivered'&&!r.warranty&&dayKey(r.deliveredAt)===t);
  const rev=sum(tSales,s=>s.total)+sum(tRep,r=>r.finalPrice);
  const prof=sum(tSales,saleProfit)+sum(tRep,repairProfit);
  const tMoves=DB.cashMoves.filter(m=>dayKey(m.date)===t);
@@ -504,6 +504,7 @@ function vDashboard(){
  const rOpen=DB.repairs.filter(r=>r.status==='received'||r.status==='in_progress').length,rReady=DB.repairs.filter(r=>r.status==='ready').length;
  const al=[];
  if(S.shopName==='محل الهواتف'&&!S.phone)al.push(`<div class="alert i"><i class=ic-info></i> أهلاً بك. ابدأ بإدخال اسم المحل ورقم الهاتف ليظهرا في الفواتير، أو جرّب النظام ببيانات وهمية أولاً. <span class="btns" style="margin-top:8px"><button class="btn sm" onclick="go('settings')">الإعدادات</button><button class="btn sm sec" onclick="ask('تحميل بيانات تجريبية لشهر ونصف من عمل المحل؟ ستحل محل البيانات الحالية (تُحفظ لقطة قبلها).',async()=>{await takeSnap('قبل تحميل البيانات التجريبية');loadDemo()})">بيانات تجريبية</button></span></div>`);
+ {const nd=DB.devices.filter(d=>d.status==='defective').length;if(nd)al.push(`<div class="alert w">${ic('badge')} ${nd} جهاز معيب عاد بالضمان ينتظر قراراً (إصلاح، إرجاع للمورد، أو شطب). <button class="btn sm sec" onclick="F.wr='def';go('warranty')">عرض</button></div>`)}
  {const Pq=payablesSummary();if(Pq.overdue.length)al.push(`<div class="alert w">${ic('truck')} ${Pq.overdue.length} فاتورة شراء متأخرة السداد للموردين (${money(Pq.overdueTotal)}). <button class="btn sm sec" onclick="go('suppliers')">عرض</button></div>`)}
  {const D=debtSummary();if(D.overdue.length)al.push(`<div class="alert e">${ic('notebook')} ${new Set(D.overdue.map(s=>s.customerId)).size} زبون متأخر في سداد ${money(D.overdueTotal)}. <button class="btn sm err" onclick="F.debt={t:'late',q:''};go('debts')">عرض</button></div>`)}
  if(S.demo)al.push(`<div class="alert w"><i class=ic-flask></i> هذه بيانات تجريبية للتعرّف على النظام، ولا تُرفع للسحابة. امسحها قبل بدء العمل الفعلي. <button class="btn sm sec" onclick="ask('مسح البيانات التجريبية والبدء من جديد؟',async()=>{await takeSnap('قبل مسح البيانات التجريبية');clearAll()})">مسح والبدء</button></div>`);
@@ -517,9 +518,9 @@ function vDashboard(){
  const oldReady=DB.repairs.filter(r=>r.status==='ready'&&daysSince(r.readyAt||r.date)>=7);
  if(oldReady.length)al.push(`<div class="alert w"><i class=ic-wrench></i> ${oldReady.length} جهاز صيانة جاهز ولم يُستلم منذ أسبوع. <button class="btn sm sec" onclick="F.rep={st:'ready',q:''};go('repairs')">عرض</button></div>`);
  // chart 7 days
- const days=[];for(let i=6;i>=0;i--){const d=addDays(new Date(),-i);const k=dayKey(d);days.push({k,l:i===0?'اليوم':pad(d.getDate())+'/'+pad(d.getMonth()+1),now:i===0,v:sum(DB.sales.filter(s=>!s.returned&&dayKey(s.date)===k),s=>s.total)+sum(DB.repairs.filter(r=>r.status==='delivered'&&dayKey(r.deliveredAt)===k),r=>r.finalPrice)})}
+ const days=[];for(let i=6;i>=0;i--){const d=addDays(new Date(),-i);const k=dayKey(d);days.push({k,l:i===0?'اليوم':pad(d.getDate())+'/'+pad(d.getMonth()+1),now:i===0,v:sum(DB.sales.filter(s=>!s.returned&&dayKey(s.date)===k),s=>s.total)+sum(DB.repairs.filter(r=>r.status==='delivered'&&!r.warranty&&dayKey(r.deliveredAt)===k),r=>r.finalPrice)})}
  const mx=Math.max(1,...days.map(d=>d.v)),wk=sum(days,d=>d.v);
- const yk=dayKey(addDays(new Date(),-1)),yRev=sum(DB.sales.filter(s=>!s.returned&&dayKey(s.date)===yk),s=>s.total)+sum(DB.repairs.filter(r=>r.status==='delivered'&&dayKey(r.deliveredAt)===yk),r=>r.finalPrice);
+ const yk=dayKey(addDays(new Date(),-1)),yRev=sum(DB.sales.filter(s=>!s.returned&&dayKey(s.date)===yk),s=>s.total)+sum(DB.repairs.filter(r=>r.status==='delivered'&&!r.warranty&&dayKey(r.deliveredAt)===yk),r=>r.finalPrice);
  const dlt=yRev?Math.round((rev-yRev)/yRev*100):null;
  const recent=[...DB.sales].reverse().slice(0,5);
  const short=v=>{v=Math.round(num(v));const a=Math.abs(v);return a>=1e6?(v/1e6).toFixed(a>=1e7?0:1)+'M':a>=1e3?Math.round(v/1e3)+'K':String(v)};
@@ -706,7 +707,7 @@ function saleReceipt(s){
  return `<div class="rc ${S.printSize}">${shopHead(s.credit?'فاتورة بيع آجل':'فاتورة بيع')}
  <div>رقم: <b>${esc(s.no)}</b> &nbsp; ${fdt(s.date)}</div>${s.customerName?`<div>الزبون: ${esc(s.customerName)} ${esc(s.customerPhone||'')}</div>`:''}
  ${s.returned?'<div class="big" style="text-align:center">*** فاتورة مرتجعة ***</div>':''}
- <div class="line"></div><table>${s.items.map(i=>`<tr><td>${esc(i.name)}${i.imei?`<br><small>IMEI: ${esc(i.imei)}</small>`:''}${i.warranty?`<br><small>ضمان ${i.warranty} يوم حتى ${fdate(addDays(s.date,i.warranty))}</small>`:''}</td><td class="n">${i.qty>1?i.qty+'×':''}${money(i.price*i.qty)}</td></tr>`).join('')}</table>
+ <div class="line"></div><table>${s.items.map(i=>`<tr><td>${esc(i.name)}${i.imei?`<br><small>IMEI: ${esc(i.imei)}</small>`:''}${i.warranty?`<br><small>ضمان ${i.warranty} يوم حتى ${fdate(warrantyEnd(s,i))}</small>`:''}${i.replacedBy?`<br><small>استُبدل بـ ${esc(i.replacedBy.name)} (${esc(i.replacedBy.imei||'')}) في ${fdate(i.replacedBy.date)}</small>`:''}${i.refunded?`<br><small>مسترجع: ${money(i.refunded)}</small>`:''}</td><td class="n">${i.qty>1?i.qty+'×':''}${money(i.price*i.qty)}</td></tr>`).join('')}</table>
  <div class="line"></div><table>
  <tr><td>المجموع</td><td class="n">${money(s.subtotal)}</td></tr>
  ${s.discount?`<tr><td>الخصم</td><td class="n">- ${money(s.discount)}</td></tr>`:''}
@@ -727,6 +728,7 @@ function showSale(id){const s=saleById(id);if(!s)return;
  modal('فاتورة '+s.no,`<div class="preview">${saleReceipt(s)}</div>
  <div class="btns"><button class="btn" onclick="printHTML(saleReceipt(saleById('${id}')))"><i class=ic-printer></i> طباعة</button><button class="btn ok" onclick="openWA('${esc(s.customerPhone)}',saleText(saleById('${id}')))">واتساب</button>
  ${saleDue(s)&&s.customerId?`<button class="btn warn" onclick="custDebtView('${s.customerId}')">${ic('coins')}تحصيل الدين</button>`:''}
+ ${s.returned?'':s.items.filter(i=>i.type==='device').map(i=>{const l=warrantyLeft(s,i);const d=devById(i.replacedBy?i.replacedBy.deviceId:i.refId);if(i.refunded||!d||d.status!=='sold')return'';return`<button class="btn sec" onclick="claimForm('${s.id}','${i.refId}')">${ic('badge')}مطالبة ضمان${s.items.filter(x=>x.type==='device').length>1?' — '+esc((i.replacedBy?i.replacedBy.name:i.name).split(' - ')[0]):''} <span class="badge ${l>=0?'b-new':'b-err'}">${i.warranty?(l>=0?'باقي '+l+' يوم':'منتهي'):'بدون'}</span></button>`}).join('')}
  ${s.returned?'':`<button class="btn err" onclick="returnSale('${id}')">${ic('swap')}إرجاع الفاتورة</button>`}</div>
  <div class="small muted" style="margin-top:8px">ربح الفاتورة: ${money(saleProfit(s))}${s.returned?' — مرتجعة في '+fdate(s.returnedAt):''}</div>`)}
 function returnSale(id){
@@ -873,6 +875,108 @@ function supStatementHTML(id){const x=supById(id),rows=supStatementRows(id);
  <div class="line"></div><div class="big">المستحق للمورد: ${money(supDue(id))}</div></div>`}
 function supStatementText(id){const x=supById(id),rows=supStatementRows(id);return`*${DB.settings.shopName}* — كشف حساب مع ${x.name}\n${rows.slice(-25).map(r=>`${fdate(r.date)} | ${r.d} | ${r.cr?'+'+money(r.cr):'-'+money(r.dr)}`).join('\n')}\n*الرصيد المستحق لكم: ${money(supDue(id))}*`}
 
+/* ============ مطالبات الضمان والأجهزة المعيبة ============ */
+function repWarranty(id){const r0=repById(id);ask(`فتح طلب صيانة بالضمان للجهاز ${r0.device} (نفس العطل: ${r0.problem})؟`,()=>{const date=nowISO();
+ const c={id:uid(),no:nextNo('claim','WC-'),date,saleId:'',saleNo:r0.no,source:'repair',deviceId:'',imei:r0.imei||'',name:r0.device,customerId:r0.customerId,customerName:r0.customerName,phone:r0.phone,problem:'تكرار عطل صيانة '+r0.no+': '+r0.problem,action:'repair',inWarranty:true,by:curUserName()};
+ const r={id:uid(),no:nextNo('repair','RP-'),date,status:'received',customerId:r0.customerId,customerName:r0.customerName,phone:r0.phone,device:r0.device,imei:r0.imei||'',problem:'ضمان صيانة '+r0.no+': '+r0.problem,passcode:r0.passcode||'',dueDate:dayKey(addDays(date,2)),withItems:[],condNote:'',estimate:0,deposit:0,depositMethod:'كاش',parts:[],finalPrice:0,warranty:true,claimId:c.id,prevRepairId:r0.id};
+ c.repairId=r.id;DB.repairs.push(r);DB.claims=DB.claims||[];DB.claims.push(c);save();render();repDetail(r.id);printHTML(repairReceipt(r,'in'));toast('فُتح طلب ضمان '+r.no,'ok')})}
+const claimById=id=>(DB.claims||[]).find(c=>c.id===id);
+const ACT={repair:['إصلاح مجاني','wrench','b'],replace:['استبدال بجهاز آخر','swap','o'],refund:['استرجاع المبلغ','undo','r']};
+const DSTAT={in_stock:'في المخزن',sold:'مباع',returned:'أُعيد لصاحبه',defective:'معيب — ينتظر قراراً',scrapped:'مشطوب (تالف)',to_supplier:'أُرجع للمورد'};
+function warrantyEnd(s,i){return i.warranty?addDays(i.replDate||s.date,num(i.warranty)):null}
+function warrantyLeft(s,i){const e=warrantyEnd(s,i);return e?Math.ceil((e-new Date())/864e5):-1}
+function findSaleItemByDevice(did){for(const s of DB.sales){if(s.returned)continue;for(const i of s.items){if(i.type!=='device')continue;if(i.refId===did||(i.replacedBy&&i.replacedBy.deviceId===did))return{s,i}}}return null}
+function claimLoss(c){if(c.action==='refund')return num(c.refund)-num(c.restockCost);
+ if(c.action==='replace')return num(c.replCost)-num(c.restockCost)-num(c.diff);
+ const r=repById(c.repairId);return r?repairPartsCost(r)-(r.status==='delivered'?num(r.finalPrice):0):0}
+function devDisposalLoss(d){const x=d.disposal;if(!x)return 0;return x.type==='scrap'||x.type==='supplier'?num(d.cost)-num(x.recovered):0}
+
+function claimForm(saleId,refId){const s=saleById(saleId),i=s&&s.items.find(x=>x.refId===refId&&x.type==='device');if(!i)return;
+ const curId=i.replacedBy?i.replacedBy.deviceId:i.refId,d=devById(curId),left=warrantyLeft(s,i),end=warrantyEnd(s,i);
+ const cands=DB.devices.filter(x=>x.status==='in_stock'&&x.id!==curId).sort((a,b)=>((b.brand===d.brand)+(b.model===d.model)*2)-((a.brand===d.brand)+(a.model===d.model)*2)).slice(0,40);
+ window._cl={saleId,refId,act:'repair'};
+ modal('مطالبة ضمان',`<div class="hero"><div><small>${esc(s.no)} · بيع ${fdate(s.date)}</small><b dir=ltr style="font-size:17px">${esc(i.replacedBy?i.replacedBy.name:i.name)}</b><div class="small mono" style="color:#b7dde4">${esc(d?.imei||i.imei||'')}</div></div><div style="text-align:left"><small>الضمان</small><b style="font-size:15px">${end?(left>=0?'ساري · باقي '+left+' يوم':'منتهي منذ '+(-left)+' يوم'):'بدون ضمان'}</b></div></div>
+ ${left<0?`<div class="alert w cx">${ic('alert')}<span class=at>انتهت فترة الضمان. يمكنك المتابعة كخدمة للزبون، وستُسجَّل كمطالبة خارج الضمان.</span></div>`:''}
+ ${i.claims&&i.claims.length?`<div class="alert i cx">${ic('info')}<span class=at>لهذا الجهاز ${i.claims.length} مطالبة سابقة</span></div>`:''}
+ <div class="fg"><label class="f req">وصف العطل / سبب المطالبة</label><textarea class="inp" id="cl_p" rows="2"></textarea></div>
+ <label class="f">القرار</label>
+ <div class="list" id="cl_acts">${Object.entries(ACT).map(([k,v])=>`<div class="row" data-k="${k}" onclick="clAct('${k}')"><div class="av ${v[2]}">${ic(v[1])}</div><div class="row-main"><b>${v[0]}</b><div class="small muted">${k==='repair'?'يُفتح طلب صيانة بالضمان، وتُحسب القطع خسارة ضمان':k==='replace'?'يُسلَّم للزبون جهاز من المخزن ويعود القديم':'يُرد المبلغ للزبون ويعود الجهاز للمحل'}</div></div><div class="row-side"><span class="badge" id="cl_r_${k}"></span></div></div>`).join('')}</div>
+ <div id="cl_box" style="margin-top:12px"></div>
+ <button class="btn ok block" style="margin-top:12px" onclick="saveClaim()">${ic('check')}اعتماد المطالبة</button>`);
+ window._clCands=cands;window._clD=d;window._clI=i;window._clS=s;clAct('repair')}
+function clAct(k){window._cl.act=k;document.querySelectorAll('#cl_acts .row').forEach(r=>{const on=r.dataset.k===k;r.style.borderColor=on?'var(--p2)':'';r.style.background=on?'var(--pl)':'';$('#cl_r_'+r.dataset.k).textContent=on?'✓':''});
+ const s=window._clS,i=window._clI,paid=salePaid(s),due=saleDue(s);
+ const back=`<div class="fg"><label class="f">الجهاز القديم يعود إلى المحل كـ</label><select class="inp" id="cl_back">${opts([['defective','جهاز معيب (يحتاج قراراً لاحقاً)'],['sound','جهاز سليم — يعود للبيع كمستعمل']])}</select></div>`;
+ let h='';
+ if(k==='repair')h=`<div class="small muted">سيُفتح طلب صيانة مرتبط بهذه المطالبة، وتعديل حالته يتم من شاشة الصيانة كالمعتاد.</div>`;
+ if(k==='replace')h=`<div class="fg"><label class="f req">الجهاز البديل من المخزن</label><select class="inp" id="cl_rep" onchange="clDiff()">${window._clCands.map(x=>`<option value="${x.id}">${esc(devName(x))} — ${money(x.price)}</option>`).join('')}</select></div>
+  <div class="form-grid"><div><label class="f">فرق السعر يدفعه الزبون (سالب = نردّه)</label><input class="inp" id="cl_diff" inputmode="numeric" value="0"></div><div><label class="f">طريقة دفع الفرق</label><select class="inp" id="cl_m">${opts(METHODS)}</select></div></div>${back}`;
+ if(k==='refund')h=`<div class="form-grid"><div><label class="f req">المبلغ المسترجع</label><input class="inp" id="cl_amt" inputmode="numeric" value="${num(i.price)}"></div><div><label class="f">طريقة الرد</label><select class="inp" id="cl_m">${opts(METHODS)}</select></div></div>
+  ${due?`<div class="alert w cx" style="margin-top:8px">${ic('notebook')}<span class=at>على هذه الفاتورة دين ${money(due)}؛ يُخصم من المبلغ المسترجع أولاً ويُرد الباقي نقداً.</span></div>`:''}${back}`;
+ $('#cl_box').innerHTML=h;if(k==='replace')clDiff()}
+function clDiff(){const x=devById(val('cl_rep')),i=window._clI;if(!x)return;const same=x.brand===window._clD?.brand&&x.model===window._clD?.model;$('#cl_diff').value=same?0:num(x.price)-num(i.price)}
+function saveClaim(){const C=window._cl,s=saleById(C.saleId),i=s.items.find(x=>x.refId===C.refId&&x.type==='device'),problem=val('cl_p');
+ if(!problem)return toast('اكتب وصف العطل','err');
+ const curId=i.replacedBy?i.replacedBy.deviceId:i.refId,d=devById(curId),date=nowISO(),left=warrantyLeft(s,i);
+ const c={id:uid(),no:nextNo('claim','WC-'),date,saleId:s.id,saleNo:s.no,refId:i.refId,deviceId:curId,imei:d?.imei||'',name:d?devName(d):i.name,customerId:s.customerId,customerName:s.customerName,phone:s.customerPhone,problem,action:C.act,inWarranty:left>=0,by:curUserName()};
+ const restock=()=>{const sound=val('cl_back')==='sound';if(d){d.status=sound?'in_stock':'defective';d.condition='used';d.saleId='';d.soldAt='';d.addedAt=date;d.claimId=c.id;d.notes=(d.notes?d.notes+' | ':'')+'عاد بمطالبة ضمان '+c.no+': '+problem;if(sound&&!num(d.price))d.price=d.cost}c.restockCost=d?num(d.cost):0;c.back=sound?'sound':'defective'};
+ if(C.act==='repair'){
+  const r={id:uid(),no:nextNo('repair','RP-'),date,status:'received',customerId:s.customerId,customerName:s.customerName||'زبون',phone:s.customerPhone||'',device:d?devName(d).split(' - ')[0]:i.name,imei:d?.imei||'',problem:'ضمان: '+problem,passcode:'',dueDate:dayKey(addDays(date,2)),withItems:[],condNote:'',estimate:0,deposit:0,depositMethod:'كاش',parts:[],finalPrice:0,warranty:true,claimId:c.id};
+  DB.repairs.push(r);c.repairId=r.id}
+ if(C.act==='replace'){const x=devById(val('cl_rep'));if(!x||x.status!=='in_stock')return toast('اختر جهازاً بديلاً','err');const diff=Math.round(num(val('cl_diff'))),m=val('cl_m');
+  restock();x.status='sold';x.saleId=s.id;x.soldAt=date;x.soldPrice=num(i.price)+diff;
+  i.replacedBy={deviceId:x.id,name:devName(x),imei:x.imei,date,claimId:c.id};i.replDate=date;
+  Object.assign(c,{replDeviceId:x.id,replName:devName(x),replImei:x.imei,replCost:num(x.cost),diff,method:m});
+  if(diff>0)addCash('in',diff,m,'warranty',c.id,'فرق استبدال '+c.no,date);else if(diff<0)addCash('out',-diff,m,'warranty',c.id,'رد فرق استبدال '+c.no,date)}
+ if(C.act==='refund'){const amt=Math.round(num(val('cl_amt'))),m=val('cl_m');if(amt<=0)return toast('أدخل المبلغ','err');
+  const due=saleDue(s),offset=Math.min(due,amt),cashBack=amt-offset;
+  restock();if(offset){s.payments=s.payments||[];s.payments.push({id:uid(),date,amount:offset,method:'خصم مطالبة ضمان',note:c.no})}
+  if(cashBack)addCash('out',cashBack,m,'warranty',c.id,'استرجاع مبلغ '+c.no+' — '+s.no,date);
+  i.refunded=(i.refunded||0)+amt;i.refundedAt=date;Object.assign(c,{refund:amt,offset,cashBack,method:m})}
+ i.claims=i.claims||[];i.claims.push(c.id);DB.claims=DB.claims||[];DB.claims.push(c);save();
+ if(C.act==='repair'){closeModal();go('repairs');repDetail(c.repairId);printHTML(repairReceipt(repById(c.repairId),'in'))}else{closeModal();render();showClaim(c.id)}
+ toast('تم اعتماد المطالبة '+c.no,'ok')}
+function claimDoc(c){const S=DB.settings,r=c.repairId?repById(c.repairId):null;
+ return`<div class="rc ${S.printSize}">${shopHead('مستند مطالبة ضمان')}<div>رقم: <b>${esc(c.no)}</b> &nbsp; ${fdt(c.date)}</div><div>الزبون: ${esc(c.customerName||'')} ${esc(c.phone||'')}</div><div>الفاتورة: ${esc(c.saleNo)}</div>
+ <div class="line"></div><div>الجهاز: ${esc(c.name)}</div>${c.imei?`<div>IMEI: ${esc(c.imei)}</div>`:''}<div>العطل: ${esc(c.problem)}</div><div>${c.inWarranty?'داخل فترة الضمان':'خارج فترة الضمان (خدمة)'}</div>
+ <div class="line"></div><div class="big">القرار: ${ACT[c.action][0]}</div>
+ ${c.action==='replace'?`<div>الجهاز البديل: ${esc(c.replName)}</div>${c.replImei?`<div>IMEI: ${esc(c.replImei)}</div>`:''}${c.diff?`<div>فرق السعر: ${money(c.diff)}</div>`:''}<div>يبدأ ضمان الجهاز البديل من اليوم.</div>`:''}
+ ${c.action==='refund'?`<div>المبلغ المسترجع: ${money(c.refund)}</div>${c.offset?`<div>منه خصم من الدين: ${money(c.offset)}</div><div>نقداً: ${money(c.cashBack)}</div>`:''}`:''}
+ ${r?`<div>طلب الصيانة: ${esc(r.no)}</div>`:''}
+ <div class="sig"><div>توقيع الزبون</div><div>توقيع المحل</div></div></div>`}
+function showClaim(id){const c=claimById(id);if(!c)return;const r=c.repairId?repById(c.repairId):null,loss=claimLoss(c);
+ modal('مطالبة '+c.no,`<div class="preview">${claimDoc(c)}</div>
+ <div class="tot"><span>تكلفة المطالبة على المحل</span><b class="${loss>0?'dn':''}">${money(loss)}</b></div>
+ <div class="btns" style="margin-top:10px"><button class="btn" onclick="printHTML(claimDoc(claimById('${id}')))">${ic('printer')}طباعة</button>${c.phone?`<button class="btn ok" onclick="openWA('${esc(c.phone)}',claimText(claimById('${id}')))">${ic('msg')}واتساب</button>`:''}${r?`<button class="btn sec" onclick="closeModal();go('repairs');repDetail('${r.id}')">${ic('wrench')}طلب الصيانة</button>`:''}<button class="btn sec" onclick="showSale('${c.saleId}')">${ic('receipt')}الفاتورة</button></div>`)}
+function claimText(c){const S=DB.settings;let t=`*${S.shopName}* — مطالبة ضمان ${c.no}\nالجهاز: ${c.name}\nالقرار: ${ACT[c.action][0]}\n`;
+ if(c.action==='replace')t+=`الجهاز البديل: ${c.replName}${c.replImei?' (IMEI '+c.replImei+')':''}\n`;if(c.action==='refund')t+=`المبلغ المسترجع: ${money(c.refund)}\n`;return t+'شكراً لتعاملكم معنا'}
+
+function vWarranty(){const cl=(DB.claims||[]).slice().reverse(),def=DB.devices.filter(d=>d.status==='defective');F.wr=F.wr||'claims';
+ const m30=cl.filter(c=>daysSince(c.date)<=30);
+ return`<div class="page-head"><h2>${ic('badge')}الضمان</h2></div>
+ <div class="stats" style="grid-template-columns:repeat(3,minmax(0,1fr))"><div class="stat"><div class="l">مطالبات آخر 30 يوم</div><div class="v">${m30.length}</div></div><div class="stat"><div class="l">تكلفتها</div><div class="v dn" style="font-size:16px">${money(sum(m30,claimLoss))}</div></div><div class="stat"><div class="l">أجهزة معيبة</div><div class="v ${def.length?'dn':''}">${def.length}</div></div></div>
+ <div class="alert i cx">${ic('info')}<span class=at>تبدأ المطالبة من الفاتورة أو تفاصيل الجهاز المباع أو فحص IMEI: زر «مطالبة ضمان».</span><button class="btn sm sec" onclick="go('imei')">${ic('scan')}فحص IMEI</button></div>
+ <div class="tabs"><span class="tab ${F.wr==='claims'?'on':''}" onclick="F.wr='claims';render()">المطالبات (${cl.length})</span><span class="tab ${F.wr==='def'?'on':''}" onclick="F.wr='def';render()">الأجهزة المعيبة (${def.length})</span></div>
+ <div class="card"><div class="list">${F.wr==='claims'?(cl.map(c=>`<div class="row" onclick="showClaim('${c.id}')"><div class="av ${ACT[c.action][2]}">${ic(ACT[c.action][1])}</div><div class="row-main"><b>${esc(c.name)}</b><div class="small muted">${esc(c.no)} · ${fdate(c.date)} · ${esc(c.customerName||'')} · ${esc(c.problem)}</div></div><div class="row-side"><span class="badge ${c.inWarranty?'':'b-used'}">${ACT[c.action][0]}</span><b class="dn" style="font-size:13px">${money(claimLoss(c))}</b></div></div>`).join('')||'<div class="empty">لا توجد مطالبات ضمان</div>')
+ :(def.map(d=>`<div class="row" onclick="devDetail('${d.id}')">${devAv(d)}<div class="row-main"><b>${devLabel(d)}</b><div class="small muted">${esc(d.notes||'').split(' | ').pop()}</div></div><div class="row-side"><b>${money(d.cost)}</b><span class="badge b-err">معيب</span></div></div>`).join('')||'<div class="empty">لا توجد أجهزة معيبة</div>')}</div></div>`}
+function disposeForm(id){const d=devById(id),p=DB.purchases.find(x=>x.id===d.purchaseId),sup=p&&p.supplierId?supById(p.supplierId):null;
+ modal('قرار الجهاز المعيب',`<div class="hero"><div><small>${esc(devName(d))}</small><b>تكلفته ${money(d.cost)}</b></div></div>
+ <div class="list">
+  <div class="row" onclick="$('#dp_box').innerHTML=dispBox('fix','${id}')"><div class="av g">${ic('wrench')}</div><div class="row-main"><b>أُصلح — يعود للبيع</b><div class="small muted">تُضاف تكلفة الإصلاح إلى تكلفة الجهاز</div></div></div>
+  <div class="row" onclick="$('#dp_box').innerHTML=dispBox('supplier','${id}')"><div class="av b">${ic('truck')}</div><div class="row-main"><b>إرجاع للمورد</b><div class="small muted">${sup?esc(sup.name):'المورد غير معروف'} — خصم من حسابه أو استرداد نقدي</div></div></div>
+  <div class="row" onclick="$('#dp_box').innerHTML=dispBox('scrap','${id}')"><div class="av r">${ic('trash')}</div><div class="row-main"><b>شطب (تالف)</b><div class="small muted">تُسجَّل تكلفته خسارة، ويمكن تسجيل قيمة بيعه كقطع</div></div></div>
+ </div><div id="dp_box" style="margin-top:12px"></div>`)}
+function dispBox(t,id){const d=devById(id),p=DB.purchases.find(x=>x.id===d.purchaseId),due=p?purDue(p):0;
+ if(t==='fix')return`<div class="form-grid"><div><label class="f">تكلفة الإصلاح</label><input class="inp" id="dx_c" inputmode="numeric" value="0"></div><div><label class="f">سعر البيع الجديد</label><input class="inp" id="dx_p" inputmode="numeric" value="${num(d.price)||num(d.cost)}"></div></div><button class="btn ok block" style="margin-top:10px" onclick="dispose('${id}','fix')">إرجاعه للمخزن</button>`;
+ if(t==='supplier')return`<div class="form-grid"><div><label class="f">القيمة المستردة من المورد</label><input class="inp" id="dx_r" inputmode="numeric" value="${num(d.cost)}"></div><div><label class="f">طريقة الاسترداد</label><select class="inp" id="dx_m">${opts([...(due?[['credit','خصم من المستحق للمورد ('+money(due)+')']]:[]),...METHODS.map(m=>[m,'نقداً — '+m])])}</select></div></div><button class="btn block" style="margin-top:10px" onclick="dispose('${id}','supplier')">تأكيد الإرجاع للمورد</button>`;
+ return`<div class="fg"><label class="f">قيمة بيعه كقطع غيار (اختياري)</label><input class="inp" id="dx_r" inputmode="numeric" value="0"></div><button class="btn err block" onclick="dispose('${id}','scrap')">شطب الجهاز</button>`}
+function dispose(id,t){const d=devById(id),date=nowISO();
+ if(t==='fix'){const c=Math.round(num(val('dx_c')));d.cost=num(d.cost)+c;d.price=num(val('dx_p'))||d.price;d.status='in_stock';d.addedAt=date;d.disposal={type:'fix',amount:c,date};if(c)addCash('out',c,'كاش','warranty',d.id,'إصلاح جهاز معيب '+devName(d),date)}
+ else{const rec=Math.round(num(val('dx_r'))),m=val('dx_m');d.status=t==='scrap'?'scrapped':'to_supplier';d.disposal={type:t==='scrap'?'scrap':'supplier',recovered:rec,date,method:m};
+  if(rec){if(m==='credit'){const p=DB.purchases.find(x=>x.id===d.purchaseId);const a=Math.min(rec,purDue(p));p.credited=num(p.credited)+a;p.creditedAt=date;d.disposal.recovered=a}
+   else addCash('in',rec,m||'كاش','warranty',d.id,(t==='scrap'?'بيع قطع جهاز تالف ':'استرداد من المورد ')+devName(d),date)}}
+ save();closeModal();render();toast('تم','ok')}
+
 /* ============ الأجهزة ============ */
 function vDevices(){
  F.dev=Object.assign({st:'in_stock',cond:'all',q:'',sort:'new'},F.dev);
@@ -880,7 +984,7 @@ function vDevices(){
  return `<div class="page-head"><h2>${ic('phone')}الأجهزة</h2><div class="btns"><button class="btn sec" onclick="go('count')">${ic('scan')}جرد</button><button class="btn sec" onclick="go('buy')"><i class=ic-buyin></i> شراء من زبون</button><button class="btn" onclick="deviceForm()">+ إدخال من مورد</button></div></div>
  <div class="card"><div class="filters">
   <div class="search"><input class="inp" placeholder="موديل، IMEI، لون، مورد..." value="${esc(F.dev.q)}" oninput="F.dev.q=this.value;devList()"></div>
-  <select class="inp" onchange="F.dev.st=this.value;devList()">${opts([['in_stock','في المخزن'],['sold','مباعة'],['all','الكل']],F.dev.st)}</select>
+  <select class="inp" onchange="F.dev.st=this.value;devList()">${opts([['in_stock','في المخزن'],['sold','مباعة'],['defective','معيبة'],['all','الكل']],F.dev.st)}</select>
   <select class="inp" onchange="F.dev.cond=this.value;devList()">${opts([['all','جديد ومستعمل'],['new','جديد'],['used','مستعمل']],F.dev.cond)}</select>
  </div>
  <div class="tabs">${[['new','الأحدث'],['old','الأقدم في المخزن'],['noprice','بدون سعر'],['price','الأعلى سعراً']].map(([k,l])=>`<span class="tab ${F.dev.sort===k?'on':''}" onclick="F.dev.sort='${k}';render()">${l}</span>`).join('')}</div>
@@ -894,7 +998,7 @@ function devList(){
  L.sort((a,b)=>f.sort==='old'?new Date(a.addedAt)-new Date(b.addedAt):f.sort==='price'?b.price-a.price:new Date(b.addedAt)-new Date(a.addedAt));
  $('#devSum').textContent=`${L.length} جهاز · التكلفة ${money(sum(L,d=>d.cost))} · قيمة البيع ${money(sum(L,d=>d.status==='sold'?d.soldPrice||d.price:d.price))}`;
  $('#devList').innerHTML=L.length?L.slice(0,300).map(d=>{const age=daysSince(d.addedAt);
-  return `<div class="row" onclick="devDetail('${d.id}')">${devAv(d)}<div class="row-main"><b>${devLabel(d)}</b><div class="small muted"><span class="mono">${esc(d.imei||'—')}</span> · ${d.status==='in_stock'?(age?'منذ '+age+' يوم':'اليوم'):d.status==='sold'?'بيع '+fdate(d.soldAt):'أُعيد لصاحبه'}${d.grade?' · '+esc(d.grade):''}</div></div>
+  return `<div class="row" onclick="devDetail('${d.id}')">${devAv(d)}<div class="row-main"><b>${devLabel(d)}</b><div class="small muted"><span class="mono">${esc(d.imei||'—')}</span> · ${d.status==='in_stock'?(age?'منذ '+age+' يوم':'اليوم'):d.status==='sold'?'بيع '+fdate(d.soldAt):DSTAT[d.status]||d.status}${d.grade?' · '+esc(d.grade):''}</div></div>
   <div class="row-side"><span class="badge ${d.condition==='new'?'b-new':'b-used'}">${d.condition==='new'?'جديد':'مستعمل'}</span><b>${num(d.price)?money(d.status==='sold'?d.soldPrice||d.price:d.price):'<span style="color:var(--err)">بلا سعر</span>'}</b></div></div>`}).join('')
   :'<div class="empty">لا توجد أجهزة</div>';
 }
@@ -940,7 +1044,8 @@ function devDetail(id){
  modal(devName(d),`
   <div class="hero"><div><small>${d.status==='sold'?'بيع بـ':'سعر البيع'}</small><b>${num(d.price)||d.status==='sold'?money(d.status==='sold'?d.soldPrice||d.price:d.price):'بدون سعر'}</b></div><div style="text-align:left"><small>التكلفة</small><b style="font-size:16px">${money(d.cost)}</b></div></div>
   ${d.tacMismatch?`<div class="alert e cx">${ic('alert')}<span class=at>هذا الجهاز سُجّل رغم أن رقم IMEI لا يطابق الماركة المدخلة. تحقّق منه قبل بيعه.</span></div>`:''}
-  <div class="btns" style="margin-bottom:12px"><span class="badge ${d.condition==='new'?'b-new':'b-used'}">${d.condition==='new'?'جديد':'مستعمل'}</span><span class="badge b-p">${d.status==='in_stock'?'في المخزن':d.status==='sold'?'مباع':'أُعيد لصاحبه'}</span></div>
+  <div class="btns" style="margin-bottom:12px"><span class="badge ${d.condition==='new'?'b-new':'b-used'}">${d.condition==='new'?'جديد':'مستعمل'}</span><span class="badge ${d.status==='defective'||d.status==='scrapped'?'b-err':'b-p'}">${DSTAT[d.status]||d.status}</span>${d.claimId?`<span class="badge b-used" style="cursor:pointer" onclick="showClaim('${d.claimId}')">${ic('badge')}مطالبة</span>`:''}</div>
+  ${d.disposal?`<div class="alert i cx">${ic('info')}<span class=at>${d.disposal.type==='fix'?'أُصلح وأعيد للمخزن بتكلفة '+money(d.disposal.amount):d.disposal.type==='scrap'?'شُطب كتالف'+(d.disposal.recovered?' — بيع كقطع بـ '+money(d.disposal.recovered):''):'أُرجع للمورد — استُرد '+money(d.disposal.recovered)} (${fdate(d.disposal.date)})</span></div>`:''}
   <dl class="kv">
    <dt>IMEI</dt><dd class="mono">${esc(d.imei||'—')}${d.imei2?' / '+esc(d.imei2):''}</dd>
    ${d.ram?`<dt>الرام</dt><dd>${esc(d.ram)}</dd>`:''}${d.grade?`<dt>التقييم</dt><dd>${esc(d.grade)}</dd>`:''}${d.battery?`<dt>البطارية</dt><dd>${esc(d.battery)}%</dd>`:''}
@@ -956,6 +1061,8 @@ function devDetail(id){
   ${p&&p.idPhoto?`<h3>صورة إثبات الهوية</h3><img class="idimg" src="${p.idPhoto}">`:''}
   <div class="btns" style="margin-top:14px">
    ${d.status==='in_stock'?`<button class="btn ok" onclick="closeModal();go('pos');setTimeout(()=>addDev('${d.id}'),50)"><i class=ic-cart></i> بيع</button><button class="btn" onclick="deviceForm('${d.id}')"><i class=ic-edit></i> تعديل</button><button class="btn sec" onclick="quickPrice('${d.id}')"><i class=ic-tag></i> تغيير السعر</button>`:''}
+   ${d.status==='defective'?`<button class="btn warn" onclick="disposeForm('${d.id}')">${ic('wrench')}قرار الجهاز المعيب</button>`:''}
+   ${d.status==='sold'?(()=>{const f=findSaleItemByDevice(d.id);return f?`<button class="btn sec" onclick="claimForm('${f.s.id}','${f.i.refId}')">${ic('badge')}مطالبة ضمان <span class="badge ${warrantyLeft(f.s,f.i)>=0?'b-new':'b-err'}">${warrantyLeft(f.s,f.i)>=0?'باقي '+warrantyLeft(f.s,f.i)+' يوم':'منتهي'}</span></button>`:''})():''}
    ${d.imei&&d.imei.length===15?imeiInfoBtn(d.imei):''}
    ${p&&p.type==='customer'?`<button class="btn sec" onclick="printHTML(buyDeclaration(DB.purchases.find(x=>x.id==='${p.id}')))"><i class=ic-printer></i> إقرار البائع</button>`:''}
    ${d.status==='in_stock'&&!d.saleId?`<button class="btn err" onclick="delDevice('${d.id}')">حذف</button>`:''}
@@ -1039,7 +1146,7 @@ function repList(){
  if(q)L=L.filter(r=>(r.no+' '+r.customerName+' '+r.phone+' '+r.device+' '+r.imei+' '+r.problem).toLowerCase().includes(q));
  L.sort((a,b)=>new Date(b.date)-new Date(a.date));
  $('#repList').innerHTML=L.length?L.slice(0,300).map(r=>{const st=RSTAT[r.status];
-  return `<div class="row" onclick="repDetail('${r.id}')"><div class="av ${{received:'b',in_progress:'o',ready:'g',delivered:'n',cancelled:'r'}[r.status]}">${ic('wrench')}</div><div class="row-main"><b><bdi>${esc(r.device)}</bdi> — ${esc(r.customerName)}</b><div class="small muted">${esc(r.no)} · ${esc(r.problem)} · ${fdate(r.date)}${r.dueDate&&r.status!=='delivered'?' · الموعد '+fdate(r.dueDate):''}</div></div>
+  return `<div class="row" onclick="repDetail('${r.id}')" ${r.warranty?'title="ضمان"':''}><div class="av ${{received:'b',in_progress:'o',ready:'g',delivered:'n',cancelled:'r'}[r.status]}">${ic('wrench')}</div><div class="row-main"><b>${r.warranty?'<span class="badge b-new">ضمان</span> ':''}<bdi>${esc(r.device)}</bdi> — ${esc(r.customerName)}</b><div class="small muted">${esc(r.no)} · ${esc(r.problem)} · ${fdate(r.date)}${r.dueDate&&r.status!=='delivered'?' · الموعد '+fdate(r.dueDate):''}</div></div>
   <div class="row-side"><span class="badge ${st[1]}">${st[0]}</span><b>${money(r.finalPrice||r.estimate)}</b></div></div>`}).join(''):'<div class="empty">لا توجد طلبات</div>';
 }
 function repairForm(id){
@@ -1076,6 +1183,7 @@ function repDetail(id){
  const partsOpts=DB.accessories.filter(a=>num(a.qty)>0).sort((a,b)=>(a.kind==='part'?0:1)-(b.kind==='part'?0:1));
  modal('طلب صيانة '+r.no,`
   ${r.status==='cancelled'?`<div class="alert e">${ic('x')}الطلب ملغي</div>`:`<div class="steps">${['received','in_progress','ready','delivered'].map((k,i)=>{const idx=['received','in_progress','ready','delivered'].indexOf(r.status);return `<div class="${i<idx||r.status==='delivered'?'d':i===idx?'c':''}">${RSTAT[k][0]}</div>`}).join('')}</div>`}<div class="small muted" style="margin-bottom:10px">استُلم ${fdt(r.date)}</div>
+  ${r.warranty?`<div class="alert o cx">${ic('badge')}<span class=at>صيانة بالضمان — مجانية للزبون، وتُحسب القطع تكلفة ضمان.</span>${r.claimId?`<button class="btn sm sec" onclick="showClaim('${r.claimId}')">المطالبة</button>`:''}</div>`:''}
   <dl class="kv"><dt>الزبون</dt><dd>${esc(r.customerName)} — <span class="mono">${esc(r.phone)}</span></dd><dt>الجهاز</dt><dd>${esc(r.device)}${r.imei?' <span class="mono small">'+esc(r.imei)+'</span>':''}</dd>
   <dt>العطل</dt><dd>${esc(r.problem)}</dd>${r.passcode?`<dt>رمز القفل</dt><dd class="mono">${esc(r.passcode)}</dd>`:''}${(r.withItems||[]).length?`<dt>مستلم معه</dt><dd>${r.withItems.join('، ')}</dd>`:''}${r.condNote?`<dt>حالته</dt><dd>${esc(r.condNote)}</dd>`:''}
   <dt>التقدير</dt><dd>${money(r.estimate)}</dd><dt>العربون</dt><dd>${money(r.deposit)}</dd>${r.dueDate?`<dt>الموعد</dt><dd>${fdate(r.dueDate)}</dd>`:''}</dl>
@@ -1084,10 +1192,11 @@ function repDetail(id){
   ${(r.parts||[]).length?`<table class="t">${r.parts.map((p,i)=>`<tr><td>${esc(p.name)} × ${p.qty}</td><td class="n">${money(p.cost*p.qty)}</td><td style="width:36px">${done?'':`<button class="xbtn" onclick="removePart('${id}',${i})"><i class=ic-x></i></button>`}</td></tr>`).join('')}</table>`:'<div class="small muted">لا توجد قطع</div>'}
   ${done?'':`<div style="display:grid;grid-template-columns:1fr 70px auto;gap:6px;margin-top:8px"><select class="inp" id="rp_part"><option value="">اختر من المخزن...</option>${partsOpts.map(a=>`<option value="${a.id}">${esc(a.name)} (${a.qty})</option>`).join('')}</select><input class="inp" id="rp_qty" type="number" value="1" min="1"><button class="btn sm" onclick="addPart('${id}')">إضافة</button></div>`}
   ${r.status==='delivered'?`<div class="preview" style="margin-top:12px"><div class="tot"><span>السعر النهائي</span><b>${money(r.finalPrice)}</b></div><div class="tot"><span>تكلفة القطع</span><b>${money(repairPartsCost(r))}</b></div><div class="tot big"><span>الربح</span><span>${money(repairProfit(r))}</span></div><div class="small muted">سُلّم ${fdt(r.deliveredAt)}</div></div>`
-  :done?'':`<div class="preview" style="margin-top:12px"><h3>التسليم للزبون</h3><div class="form-grid"><div><label class="f">السعر النهائي</label><input class="inp" id="rp_final" inputmode="numeric" value="${num(r.finalPrice||r.estimate)||''}"></div><div><label class="f">طريقة الدفع</label><select class="inp" id="rp_m">${opts(METHODS)}</select></div></div><div class="small muted" style="margin:6px 0">يُخصم العربون (${money(r.deposit)}) تلقائياً من المبلغ المتبقي.</div><button class="btn ok block" onclick="deliverRep('${id}')"><i class=ic-check></i> تسليم الجهاز واستلام المبلغ</button></div>`}
+  :done?'':`<div class="preview" style="margin-top:12px"><h3>التسليم للزبون</h3><div class="form-grid"><div><label class="f">السعر النهائي</label><input class="inp" id="rp_final" inputmode="numeric" value="${r.warranty?num(r.finalPrice):num(r.finalPrice||r.estimate)||''}"></div><div><label class="f">طريقة الدفع</label><select class="inp" id="rp_m">${opts(METHODS)}</select></div></div><div class="small muted" style="margin:6px 0">يُخصم العربون (${money(r.deposit)}) تلقائياً من المبلغ المتبقي.</div><button class="btn ok block" onclick="deliverRep('${id}')"><i class=ic-check></i> تسليم الجهاز واستلام المبلغ</button></div>`}
   <div class="btns" style="margin-top:12px">
    <button class="btn sec sm" onclick="printHTML(repairReceipt(repById('${id}'),'${r.status==='delivered'?'out':'in'}'))"><i class=ic-printer></i> ${r.status==='delivered'?'إيصال التسليم':'إيصال الاستلام'}</button>
    <button class="btn ok sm" onclick="openWA('${esc(r.phone)}',repWAText(repById('${id}')))">واتساب للزبون</button>
+   ${r.status==='delivered'&&!r.warranty&&daysSince(r.deliveredAt)<=num(DB.settings.warrantyRepair)?`<button class="btn sec sm" onclick="repWarranty('${id}')">${ic('badge')}إعادة صيانة بالضمان (باقي ${num(DB.settings.warrantyRepair)-daysSince(r.deliveredAt)} يوم)</button>`:''}
   </div>`);
 }
 function repWAText(r){const S=DB.settings;
@@ -1099,7 +1208,7 @@ function setRep(id,s){const r=repById(id);r.status=s;if(s==='ready')r.readyAt=no
 function addPart(id){const r=repById(id),a=accById(val('rp_part')),q=Math.max(1,Math.floor(num(val('rp_qty'))));if(!a)return toast('اختر القطعة','err');if(q>num(a.qty))return toast('المتوفر '+a.qty,'err');
  a.qty=num(a.qty)-q;r.parts=r.parts||[];r.parts.push({accId:a.id,name:a.name,qty:q,cost:num(a.cost),price:num(a.price)});if(r.status==='received')r.status='in_progress';save();repDetail(id);render();repDetail(id)}
 function removePart(id,i){const r=repById(id),p=r.parts[i],a=accById(p.accId);if(a)a.qty=num(a.qty)+p.qty;r.parts.splice(i,1);save();render();repDetail(id)}
-function deliverRep(id){const r=repById(id),fp=num(val('rp_final')),m=val('rp_m');if(!fp)return toast('أدخل السعر النهائي','err');
+function deliverRep(id){const r=repById(id),fp=num(val('rp_final')),m=val('rp_m');if(!fp&&!r.warranty)return toast('أدخل السعر النهائي','err');
  const rem=fp-num(r.deposit);
  ask(`تسليم الجهاز؟ ${rem>=0?'المبلغ المتبقي: '+money(rem):'يُرد للزبون: '+money(-rem)}`,()=>{
   r.finalPrice=fp;r.status='delivered';r.deliveredAt=nowISO();r.payMethod=m;
@@ -1111,7 +1220,7 @@ function cancelRep(id){const r=repById(id);
   if(r.deposit)addCash('out',r.deposit,r.depositMethod,'repair',r.id,'رد عربون '+r.no);
   r.status='cancelled';r.cancelledAt=nowISO();save();render();repDetail(id)})}
 function repairReceipt(r,kind){const S=DB.settings;
- return `<div class="rc ${S.printSize}">${shopHead(kind==='out'?'إيصال تسليم صيانة':'إيصال استلام جهاز للصيانة')}
+ return `<div class="rc ${S.printSize}">${shopHead((kind==='out'?'إيصال تسليم صيانة':'إيصال استلام جهاز للصيانة')+(r.warranty?' — ضمان':''))}
  <div>رقم الطلب: <b class="big">${esc(r.no)}</b></div><div>${kind==='out'?'تاريخ التسليم: '+fdt(r.deliveredAt):'تاريخ الاستلام: '+fdt(r.date)}</div>
  <div class="line"></div><div>الزبون: ${esc(r.customerName)} - ${esc(r.phone)}</div><div>الجهاز: ${esc(r.device)}</div>${r.imei?`<div>IMEI: ${esc(r.imei)}</div>`:''}<div>العطل: ${esc(r.problem)}</div>
  ${(r.withItems||[]).length?`<div>مستلم معه: ${r.withItems.join('، ')}</div>`:''}${r.condNote?`<div>الحالة: ${esc(r.condNote)}</div>`:''}
@@ -1237,13 +1346,14 @@ function vReports(){
  else if(F.rep2.p==='last'){from=dayKey(new Date(n.getFullYear(),n.getMonth()-1,1));to=dayKey(new Date(n.getFullYear(),n.getMonth(),0))}
  else if(F.rep2.p==='year')from=n.getFullYear()+'-01-01';else{from=F.rep2.from||dayKey(addDays(n,-30));to=F.rep2.to||to}
  const inR=d=>d&&dayKey(d)>=from&&dayKey(d)<=to;
- const sales=DB.sales.filter(s=>!s.returned&&inR(s.date)),reps=DB.repairs.filter(r=>r.status==='delivered'&&inR(r.deliveredAt)),exps=DB.expenses.filter(e=>inR(e.date));
+ const sales=DB.sales.filter(s=>!s.returned&&inR(s.date)),reps=DB.repairs.filter(r=>r.status==='delivered'&&!r.warranty&&inR(r.deliveredAt)),exps=DB.expenses.filter(e=>inR(e.date));
  const cat={new:{l:'أجهزة جديدة',n:0,r:0,c:0},used:{l:'أجهزة مستعملة',n:0,r:0,c:0},acc:{l:'إكسسوارات وقطع',n:0,r:0,c:0}};
  const models={};
  sales.forEach(s=>s.items.forEach(i=>{const k=i.type==='acc'?'acc':(i.condition==='used'?'used':'new');cat[k].n+=num(i.qty);cat[k].r+=num(i.price)*num(i.qty);cat[k].c+=num(i.cost)*num(i.qty);
   if(i.type==='device'){const m=i.name.split(' - ')[0];models[m]=(models[m]||0)+1}}));
  const disc=sum(sales,s=>s.discount),repRev=sum(reps,r=>r.finalPrice),repCost=sum(reps,repairPartsCost),expT=sum(exps,e=>e.amount);
- const gross=Object.values(cat).reduce((x,c)=>x+c.r-c.c,0)-disc+repRev-repCost,net=gross-expT;
+ const wcl=(DB.claims||[]).filter(c=>inR(c.date)),wLoss=sum(wcl,claimLoss),wOff=sum(DB.devices.filter(d=>d.disposal&&inR(d.disposal.date)),devDisposalLoss);
+ const gross=Object.values(cat).reduce((x,c)=>x+c.r-c.c,0)-disc+repRev-repCost,net=gross-expT-wLoss-wOff;
  const buys=DB.purchases.filter(p=>inR(p.date)&&!(p.type==='tradein'&&saleById(p.saleId)?.returned));
  const stock=DB.devices.filter(d=>d.status==='in_stock');
  const mv=DB.cashMoves.filter(m=>inR(m.date));
@@ -1257,7 +1367,7 @@ function vReports(){
  <div class="stats">
   <div class="stat hl"><div class="l">إجمالي الإيرادات</div><div class="v">${money(sum(sales,s=>s.total)+repRev)}</div></div>
   <div class="stat"><div class="l">الربح الإجمالي</div><div class="v">${money(gross)}</div></div>
-  <div class="stat"><div class="l">المصروفات</div><div class="v" style="color:var(--err)">${money(expT)}</div></div>
+  <div class="stat"><div class="l">المصروفات${wLoss+wOff?' والضمان':''}</div><div class="v" style="color:var(--err)">${money(expT+wLoss+wOff)}</div></div>
   <div class="stat"><div class="l">صافي الربح</div><div class="v" style="color:${net>=0?'var(--ok)':'var(--err)'}">${money(net)}</div></div>
  </div>
  ${days.length?`<div class="card"><h3>${ic('chart')}الإيرادات اليومية</h3><div class="chart">${days.map((d,i)=>`<div class="bar ${d.k===dayKey(new Date())?'now':''}" title="${d.k}: ${money(d.v)}"><i style="height:${Math.round(d.v/mx*100)}%"></i>${span<=14||i%5===0?`<small>${d.k.slice(8)}</small>`:'<small>&nbsp;</small>'}</div>`).join('')}</div></div>`:''}
@@ -1281,6 +1391,10 @@ function vReports(){
    <div class="tot"><span>إكسسوارات وقطع (${sum(DB.accessories,a=>a.qty)})</span><b>${money(sum(DB.accessories,a=>num(a.qty)*num(a.cost)))}</b></div>
    <div class="tot big"><span>القيمة بالتكلفة</span><span>${money(sum(stock,d=>d.cost)+sum(DB.accessories,a=>num(a.qty)*num(a.cost)))}</span></div>
    <div class="small muted">الربح المتوقع عند بيع الأجهزة المسعّرة: ${money(sum(stock.filter(d=>num(d.price)),d=>d.price-d.cost))}</div></div>
+  ${wcl.length||wOff?`<div class="card"><h3>${ic('badge')}الضمان</h3>
+   ${Object.entries(ACT).map(([k,v])=>{const xs=wcl.filter(c=>c.action===k);return xs.length?`<div class="tot"><span>${v[0]} (${xs.length})</span><b class="dn">${money(sum(xs,claimLoss))}</b></div>`:''}).join('')}
+   ${wOff?`<div class="tot"><span>أجهزة معيبة مشطوبة/مرتجعة (صافي)</span><b class="dn">${money(wOff)}</b></div>`:''}
+   <div class="tot big"><span>تكلفة الضمان على المحل</span><span>${money(wLoss+wOff)}</span></div></div>`:''}
   <div class="card"><h3>${ic('notebook')}الديون</h3>
    <div class="tot"><span>مبيعات آجلة في الفترة</span><b>${money(sum(sales.filter(x=>x.credit),x=>num(x.net)-salePaidInit(x)))}</b></div>
    <div class="tot"><span>ديون محصّلة في الفترة</span><b class="up">${money(sum(mv.filter(m=>m.source==='debt'),m=>m.amount))}</b></div>
@@ -1422,7 +1536,7 @@ function pickFile(mode){const i=document.createElement('input');i.type='file';i.
 
 /* ============ إغلاق اليوم ============ */
 function dayText(d){const S=DB.settings;
- const sales=DB.sales.filter(s=>!s.returned&&dayKey(s.date)===d),reps=DB.repairs.filter(r=>r.status==='delivered'&&dayKey(r.deliveredAt)===d),mv=DB.cashMoves.filter(m=>dayKey(m.date)===d);
+ const sales=DB.sales.filter(s=>!s.returned&&dayKey(s.date)===d),reps=DB.repairs.filter(r=>r.status==='delivered'&&!r.warranty&&dayKey(r.deliveredAt)===d),mv=DB.cashMoves.filter(m=>dayKey(m.date)===d);
  const buys=DB.purchases.filter(p=>dayKey(p.date)===d&&p.type==='customer'),exps=DB.expenses.filter(e=>dayKey(e.date)===d);
  let t=`*${S.shopName}* — ملخص يوم ${fdate(d)}\n\n🧾 المبيعات: ${sales.length} فاتورة = ${money(sum(sales,s=>s.total))}\n${sales.some(x=>x.credit)?`   منها بالآجل: ${money(sum(sales.filter(x=>x.credit),x=>num(x.net)-salePaidInit(x)))}\n`:''}💳 ديون محصّلة: ${money(sum(mv.filter(m=>m.source==='debt'),m=>m.amount))}\n   منها أجهزة: ${sum(sales,s=>s.items.filter(i=>i.type==='device').length)}\n🔧 صيانة مسلّمة: ${reps.length} = ${money(sum(reps,r=>r.finalPrice))}\n🤝 أجهزة مشتراة: ${buys.length} = ${money(sum(buys,p=>p.amount))}\n📉 مصروفات: ${money(sum(exps,e=>e.amount))}\n\n💵 *الربح: ${money(sum(sales,saleProfit)+sum(reps,repairProfit)-sum(exps,e=>e.amount))}*\n\n💰 الصندوق: داخل ${money(sum(mv.filter(m=>m.dir==='in'),m=>m.amount))} / خارج ${money(sum(mv.filter(m=>m.dir==='out'),m=>m.amount))}\n`;
  METHODS.forEach(k=>{const v=sum(mv.filter(m=>m.method===k),m=>m.dir==='in'?m.amount:-m.amount);if(v)t+=`   ${k}: ${money(v)}\n`});
